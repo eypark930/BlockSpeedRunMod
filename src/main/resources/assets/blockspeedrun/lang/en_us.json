@@ -11,6 +11,7 @@
 	"blockspeedrun.chat.finished": "Got %s! IGT %s, RTA %s.",
 	"blockspeedrun.chat.beats_wr": "Faster than the world record!",
 	"blockspeedrun.chat.submit": "[Submit on BlockSpeedRun]",
+	"blockspeedrun.chat.discord": "[Discord]",
 
 	"blockspeedrun.picker.title": "BlockSpeedRun: pick an item to race for",
 	"blockspeedrun.picker.search": "Search items",
