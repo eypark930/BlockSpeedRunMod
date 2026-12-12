@@ -5,6 +5,7 @@
 	"key.blockspeedrun.restart": "Restart timer",
 
 	"blockspeedrun.hud.waiting": "Starts in a new world",
+	"blockspeedrun.hud.ready": "Starts when you move",
 
 	"blockspeedrun.chat.no_target": "Pick an item first (press B or use the BlockSpeedRun button on the title screen).",
 	"blockspeedrun.chat.already_have": "You already have %s, so the timer didn't start.",
@@ -27,7 +28,7 @@
 	"blockspeedrun.picker.clear": "Clear target",
 	"blockspeedrun.picker.website": "Open website",
 	"blockspeedrun.picker.discord": "Discord",
-	"blockspeedrun.picker.pick_hint": "Click an item to see its world record and leaderboard. Double-click or press \"Race this item\" to make it your target: the timer starts when you join a new world and stops when the item lands in your inventory.",
+	"blockspeedrun.picker.pick_hint": "Click an item to see its world record and leaderboard. Double-click or press \"Race this item\" to make it your target: in a new world the timer starts on your first move and stops when the item lands in your inventory.",
 	"blockspeedrun.picker.is_target": "Your current target",
 	"blockspeedrun.picker.by": "by %s",
 	"blockspeedrun.picker.col_player": "Player",
