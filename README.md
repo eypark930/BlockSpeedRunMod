@@ -43,6 +43,10 @@ All of it comes from the website's read-only API (`/api/v1/items`, `/api/v1/lead
 | `showHud` | `true` | Show the timer |
 | `showWorldRecordInHud` | `true` | Show the world record under the timer |
 
+## Help and feedback
+
+Found a bug, or have an idea for the mod? Tell us in the [BlockSpeedRun Discord](https://discord.gg/mPwPDSJuzE), or [open an issue](https://github.com/eypark930/BlockSpeedRunMod/issues).
+
 ## Building
 
 Needs only a JDK 21+ to start Gradle: the build downloads Java 25 itself (`gradle/gradle-daemon-jvm.properties`).
