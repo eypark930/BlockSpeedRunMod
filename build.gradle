@@ -45,7 +45,10 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 jar {
+	def baseName = project.archives_base_name
+	inputs.property "baseName", baseName
+
 	from("LICENSE") {
-		rename { "${it}_${project.archives_base_name}" }
+		rename { "${it}_${baseName}" }
 	}
 }
