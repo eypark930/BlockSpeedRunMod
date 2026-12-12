@@ -60,9 +60,6 @@ public class TargetPickerScreen extends Screen {
 	private Button raceButton;
 	private Button websiteButton;
 
-	/** The BlockSpeedRun Discord server; this invite never expires. */
-	private static final String DISCORD_URL = "https://discord.gg/mPwPDSJuzE";
-
 	private Filter filter = Filter.ALL;
 	private View view = View.LEADERBOARD;
 	private String seedType;
@@ -154,7 +151,7 @@ public class TargetPickerScreen extends Screen {
 				.bounds(bx + (bw + 4), by, bw, 20).build());
 		websiteButton = addRenderableWidget(Button.builder(Component.translatable("blockspeedrun.picker.website"), b -> openWebsite())
 				.bounds(bx + (bw + 4) * 2, by, bw, 20).build());
-		addRenderableWidget(Button.builder(Component.translatable("blockspeedrun.picker.discord"), b -> openUrl(DISCORD_URL))
+		addRenderableWidget(Button.builder(Component.translatable("blockspeedrun.picker.discord"), b -> openUrl(BlockSpeedRunClient.DISCORD_URL))
 				.bounds(bx + (bw + 4) * 3, by, bw, 20).build());
 		addRenderableWidget(Button.builder(Component.translatable("gui.done"), b -> onClose())
 				.bounds(bx + (bw + 4) * 4, by, bw, 20).build());

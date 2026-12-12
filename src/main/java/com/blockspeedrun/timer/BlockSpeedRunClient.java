@@ -37,6 +37,8 @@ import java.net.URI;
 
 public class BlockSpeedRunClient implements ClientModInitializer {
 	public static final String MOD_ID = "blockspeedrun";
+	/** The BlockSpeedRun Discord server; this invite never expires. */
+	public static final String DISCORD_URL = "https://discord.gg/mPwPDSJuzE";
 	public static final Logger LOGGER = LoggerFactory.getLogger("BlockSpeedRun");
 	public static final String VERSION = FabricLoader.getInstance().getModContainer(MOD_ID)
 			.map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse("dev");
@@ -181,6 +183,10 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 							.withClickEvent(new ClickEvent.OpenUrl(URI.create(url)))
 							.withHoverEvent(new HoverEvent.ShowText(Component.literal(url)))));
 		}
+		msg.append(Component.literal(" ")).append(Component.translatable("blockspeedrun.chat.discord")
+				.withStyle(s -> s.withColor(ChatFormatting.BLUE).withUnderlined(true)
+						.withClickEvent(new ClickEvent.OpenUrl(URI.create(DISCORD_URL)))
+						.withHoverEvent(new HoverEvent.ShowText(Component.literal(DISCORD_URL)))));
 		chat(client, msg);
 	}
 
