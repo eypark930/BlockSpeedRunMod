@@ -3,7 +3,7 @@
 A Fabric mod for **Minecraft 26.4** that times item speedruns for [BlockSpeedRun](https://blockspeedrun.com).
 
 1. On the title screen, click **BlockSpeedRun** (or press **B** in game) and pick any block or item.
-2. Create a new world. The timer starts by itself.
+2. Create a new world. The timer waits at 0.000 and starts the moment you first move, look around or press a key in the world.
 3. The moment the item lands in your inventory (or on your cursor, e.g. straight out of a crafting table), the timer stops, plays a sound and posts your times in chat with a **[Submit on BlockSpeedRun]** link.
 
 The mod never uploads anything. Submitting a run is still up to you, on the website.
@@ -12,12 +12,14 @@ The mod never uploads anything. Submitting a run is still up to you, on the webs
 
 Shown in the top-right corner (it moves below any toasts so they never cover it).
 
-| | Starts | Stops counting |
-| --- | --- | --- |
-| **RTA** (real time) | When you press *Create New World*, so world generation counts | Never, until you get the item |
-| **IGT** (in-game time) | When you are first in the world | While the game is paused (pause menu, or an unfocused window with pause-on-lost-focus) |
+Both clocks start together on your **first input** in the new world: a movement, jump, sneak or sprint key, attacking or using, opening the inventory, dropping or swapping an item, picking a hotbar slot, scrolling the hotbar, or turning the camera. Until then the timer shows 0.000 and *Starts when you move*, however long the world takes to load. Chat, the player list, F3, screenshots and the pause menu don't start it.
 
-Only a **new** world starts the timer: rejoining an old singleplayer world doesn't. On a server, joining a world younger than 30 seconds starts it. If you already have the item when the run would start, it doesn't start. Leaving the world mid-run abandons it. A **Restart timer** key (unbound by default, see Controls > Key Binds > BlockSpeedRun) restarts the run on the spot.
+| | Stops counting |
+| --- | --- |
+| **RTA** (real time) | Never, until you get the item |
+| **IGT** (in-game time) | While the game is paused (pause menu, or an unfocused window with pause-on-lost-focus) |
+
+Only a **new** world starts the timer: rejoining an old singleplayer world doesn't. On a server, joining a world younger than 30 seconds starts it. If you already have the item when you join, it doesn't start. Leaving the world mid-run abandons it. A **Restart timer** key (unbound by default, see Controls > Key Binds > BlockSpeedRun) resets the run on the spot; it starts again on your next input.
 
 ## Leaderboards in game
 

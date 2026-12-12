@@ -1,0 +1,51 @@
+package com.blockspeedrun.timer.mixin;
+
+import com.blockspeedrun.timer.BlockSpeedRunClient;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.MouseHandler;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+/** Turning the camera or scrolling the hotbar counts as the player's first input. */
+@Mixin(MouseHandler.class)
+public abstract class MouseHandlerMixin {
+	/**
+	 * Grabbing the mouse (when a world finishes loading, or the window gets focus back) moves the
+	 * cursor to the middle of the window, which can arrive as a mouse movement. Movement this soon
+	 * after a grab isn't the player's.
+	 */
+	@Unique
+	private static final long GRAB_SETTLE_NANOS = 250_000_000L;
+
+	@Shadow
+	private double accumulatedDX;
+	@Shadow
+	private double accumulatedDY;
+	@Shadow
+	private boolean mouseGrabbed;
+
+	@Unique
+	private long blockspeedrun$grabbedAt;
+
+	@Inject(method = "grabMouse", at = @At("HEAD"))
+	private void blockspeedrun$beforeGrab(CallbackInfo ci) {
+		if (!mouseGrabbed) blockspeedrun$grabbedAt = System.nanoTime();
+	}
+
+	@Inject(method = "turnPlayer", at = @At("HEAD"))
+	private void blockspeedrun$onTurn(double mousea, CallbackInfo ci) {
+		if (accumulatedDX == 0.0 && accumulatedDY == 0.0) return;
+		if (System.nanoTime() - blockspeedrun$grabbedAt < GRAB_SETTLE_NANOS) return;
+		BlockSpeedRunClient.onPlayerInput("mouse turn");
+	}
+
+	@Inject(method = "onScroll", at = @At("HEAD"))
+	private void blockspeedrun$onScroll(long handle, double xoffset, double yoffset, CallbackInfo ci) {
+		Minecraft mc = Minecraft.getInstance();
+		if ((xoffset != 0.0 || yoffset != 0.0) && mc.gui.overlay() == null) BlockSpeedRunClient.onPlayerInput("scroll");
+	}
+}

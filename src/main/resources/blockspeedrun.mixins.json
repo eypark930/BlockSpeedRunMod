@@ -3,6 +3,8 @@
 	"package": "com.blockspeedrun.timer.mixin",
 	"compatibilityLevel": "JAVA_25",
 	"client": [
+		"KeyMappingMixin",
+		"MouseHandlerMixin",
 		"ToastManagerAccessor",
 		"WorldOpenFlowsMixin"
 	],

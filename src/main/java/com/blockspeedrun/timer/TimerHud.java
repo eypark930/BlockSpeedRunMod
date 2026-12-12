@@ -48,7 +48,9 @@ public final class TimerHud {
 			lines.add(new Line("", Component.translatable("blockspeedrun.hud.waiting").getString(), DIM));
 		} else {
 			boolean done = timer.state() == SpeedrunTimer.State.FINISHED;
-			int color = done ? DONE : RUNNING;
+			boolean ready = timer.state() == SpeedrunTimer.State.READY;
+			int color = done ? DONE : ready ? DIM : RUNNING;
+			if (ready) lines.add(new Line("", Component.translatable("blockspeedrun.hud.ready").getString(), DIM));
 			lines.add(new Line("IGT ", TimeFormat.format(timer.igtMillis()), color));
 			lines.add(new Line("RTA ", TimeFormat.format(timer.rtaMillis()), color));
 		}

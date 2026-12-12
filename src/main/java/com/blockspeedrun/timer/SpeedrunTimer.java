@@ -3,12 +3,13 @@ package com.blockspeedrun.timer;
 /**
  * The IGT and RTA clocks for one run.
  *
- * <p>RTA is wall-clock time from pressing "Create New World" (world generation included) until the
- * item is obtained. IGT starts when the player is first in the world and stops while the game is
- * paused (singleplayer pause menu, or an unfocused window with pause-on-lost-focus).
+ * <p>Joining a new world arms the timer ({@link State#READY}); both clocks start together on the
+ * player's first input in the world ({@link #start()}). RTA is wall-clock time from then until the
+ * item is obtained. IGT is the same but stops while the game is paused (singleplayer pause menu, or
+ * an unfocused window with pause-on-lost-focus).
  */
 public final class SpeedrunTimer {
-	public enum State { IDLE, RUNNING, FINISHED }
+	public enum State { IDLE, READY, RUNNING, FINISHED }
 
 	private State state = State.IDLE;
 	private String targetItem = "";
@@ -32,14 +33,23 @@ public final class SpeedrunTimer {
 		return seedType;
 	}
 
-	public void start(String item, String seed, long rtaStartNanos) {
-		long now = System.nanoTime();
-		state = State.RUNNING;
+	/** Arms a run for the item: the clocks stay at zero until {@link #start()}. */
+	public void arm(String item, String seed) {
+		state = State.READY;
 		targetItem = item;
 		seedType = seed;
-		rtaStart = Math.min(rtaStartNanos, now);
+		rtaStart = 0;
 		rtaEnd = 0;
 		igtBanked = 0;
+		igtTicking = false;
+	}
+
+	/** Starts both clocks now, if the timer is armed. */
+	public void start() {
+		if (state != State.READY) return;
+		long now = System.nanoTime();
+		state = State.RUNNING;
+		rtaStart = now;
 		igtResumedAt = now;
 		igtTicking = true;
 	}
@@ -73,14 +83,14 @@ public final class SpeedrunTimer {
 
 	public long rtaMillis() {
 		return switch (state) {
-			case IDLE -> 0;
+			case IDLE, READY -> 0;
 			case RUNNING -> (System.nanoTime() - rtaStart) / 1_000_000;
 			case FINISHED -> (rtaEnd - rtaStart) / 1_000_000;
 		};
 	}
 
 	public long igtMillis() {
-		if (state == State.IDLE) return 0;
+		if (state == State.IDLE || state == State.READY) return 0;
 		long nanos = igtBanked + (igtTicking ? System.nanoTime() - igtResumedAt : 0);
 		return nanos / 1_000_000;
 	}

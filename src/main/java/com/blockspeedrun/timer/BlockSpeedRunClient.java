@@ -15,6 +15,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.Options;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
@@ -34,6 +35,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.net.URI;
+import java.util.ArrayList;
+import java.util.List;
 
 public class BlockSpeedRunClient implements ClientModInitializer {
 	public static final String MOD_ID = "blockspeedrun";
@@ -52,9 +55,9 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 
 	private static KeyMapping openMenuKey;
 	private static KeyMapping restartKey;
-	/** Set on join; the timer starts on the first tick the player and world both exist. */
+	/** Set on join; the timer is armed on the first tick the player and world both exist. */
 	private static boolean pendingStart;
-	/** System.nanoTime() when "Create New World" was pressed, or 0. RTA counts from here. */
+	/** System.nanoTime() when "Create New World" was pressed, or 0. Tells a new world from an old one. */
 	private static long worldCreatedAt;
 
 	@Override
@@ -76,7 +79,7 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		});
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
 			pendingStart = false;
-			if (TIMER.state() == SpeedrunTimer.State.RUNNING) TIMER.reset();
+			if (TIMER.state() == SpeedrunTimer.State.READY || TIMER.state() == SpeedrunTimer.State.RUNNING) TIMER.reset();
 		});
 
 		ClientTickEvents.END_CLIENT_TICK.register(BlockSpeedRunClient::tick);
@@ -95,7 +98,7 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 			if (client.gui.screen() == null) client.gui.setScreen(new TargetPickerScreen(null));
 		}
 		while (restartKey.consumeClick()) {
-			if (client.player != null) startRun(client, true, System.nanoTime());
+			if (client.player != null) startRun(client, true);
 		}
 
 		Player player = client.player;
@@ -106,11 +109,17 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 			long created = worldCreatedAt;
 			worldCreatedAt = 0;
 			if (client.hasSingleplayerServer()) {
-				// Singleplayer: only a world created just now counts, and RTA includes its generation.
-				if (created != 0 && System.nanoTime() - created < CREATE_TIMEOUT_NANOS) startRun(client, false, created);
+				// Singleplayer: only a world created just now counts.
+				if (created != 0 && System.nanoTime() - created < CREATE_TIMEOUT_NANOS) startRun(client, false);
 			} else if (client.level.getGameTime() < NEW_SERVER_WORLD_TICKS) {
-				startRun(client, false, System.nanoTime());
+				startRun(client, false);
 			}
+		}
+
+		// A key held since the world loaded (e.g. W) moves the player without a fresh key press.
+		if (TIMER.state() == SpeedrunTimer.State.READY) {
+			KeyMapping held = gameplayKeyDown(client);
+			if (held != null) onPlayerInput("held " + held.getName());
 		}
 
 		if (TIMER.state() != SpeedrunTimer.State.RUNNING) return;
@@ -122,13 +131,56 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		}
 	}
 
+	/**
+	 * Called on the player's input in the world (a gameplay key or button, turning the camera,
+	 * scrolling the hotbar): the first one after joining a new world starts the clocks.
+	 */
+	public static void onPlayerInput(String source) {
+		Minecraft client = Minecraft.getInstance();
+		if (TIMER.state() != SpeedrunTimer.State.READY || client.player == null) return;
+		if (client.gui.screen() != null || client.isPaused()) return;
+		TIMER.start();
+		LOGGER.info("Run started by the first input: {}", source);
+	}
+
+	/** Called when a key or mouse button is pressed in game (not in a menu). */
+	public static void onKeyPressed(InputConstants.Key key) {
+		if (TIMER.state() != SpeedrunTimer.State.READY) return;
+		for (KeyMapping mapping : gameplayKeys(Minecraft.getInstance())) {
+			if (mapping.matches(key)) {
+				onPlayerInput(mapping.getName());
+				return;
+			}
+		}
+	}
+
+	private static KeyMapping gameplayKeyDown(Minecraft client) {
+		for (KeyMapping mapping : gameplayKeys(client)) {
+			if (mapping.isDown()) return mapping;
+		}
+		return null;
+	}
+
+	/** Keys that act in the world. Chat, the player list, screenshots, F3 and the like don't start a run. */
+	private static List<KeyMapping> gameplayKeys(Minecraft client) {
+		Options o = client.options;
+		List<KeyMapping> keys = new ArrayList<>(List.of(o.keyUp, o.keyLeft, o.keyDown, o.keyRight, o.keyJump,
+				o.keyShift, o.keySprint, o.keyInventory, o.keySwapOffhand, o.keyDrop, o.keyUse, o.keyAttack,
+				o.keyPickItem));
+		keys.addAll(List.of(o.keyHotbarSlots));
+		return keys;
+	}
+
 	/** Called when a new singleplayer world is created. */
 	public static void onWorldCreated() {
 		worldCreatedAt = System.nanoTime();
 	}
 
-	/** Starts a run for the picked item, unless none is picked or the player already holds it. */
-	public static void startRun(Minecraft client, boolean manual, long rtaStart) {
+	/**
+	 * Arms a run for the picked item, unless none is picked or the player already holds it. The
+	 * clocks start on the player's next input.
+	 */
+	public static void startRun(Minecraft client, boolean manual) {
 		ModConfig config = ModConfig.get();
 		Item target = config.hasTarget() ? targetItem(config.targetItem) : null;
 		if (target == null) {
@@ -140,7 +192,7 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 			TIMER.reset();
 			return;
 		}
-		TIMER.start(config.targetItem, config.seedType, rtaStart);
+		TIMER.arm(config.targetItem, config.seedType);
 		BlockSpeedRunApi.items();
 	}
 
