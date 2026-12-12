@@ -1,0 +1,14 @@
+package com.blockspeedrun.timer.mixin;
+
+import net.minecraft.client.gui.components.toasts.ToastManager;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.gen.Accessor;
+
+import java.util.BitSet;
+
+/** Lets the timer move below the toasts in the top-right corner instead of being hidden by them. */
+@Mixin(ToastManager.class)
+public interface ToastManagerAccessor {
+	@Accessor("occupiedSlots")
+	BitSet blockspeedrun$occupiedSlots();
+}

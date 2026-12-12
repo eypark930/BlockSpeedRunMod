@@ -1,0 +1,60 @@
+# BlockSpeedRun Timer
+
+A Fabric mod for **Minecraft 26.4** that times item speedruns for [BlockSpeedRun](https://blockspeedrun.com).
+
+1. On the title screen, click **BlockSpeedRun** (or press **B** in game) and pick any block or item.
+2. Create a new world. The timer starts by itself.
+3. The moment the item lands in your inventory (or on your cursor, e.g. straight out of a crafting table), the timer stops, plays a sound and posts your times in chat with a **[Submit on BlockSpeedRun]** link.
+
+The mod never uploads anything. Submitting a run is still up to you, on the website.
+
+## The timer
+
+Shown in the top-right corner (it moves below any toasts so they never cover it).
+
+| | Starts | Stops counting |
+| --- | --- | --- |
+| **RTA** (real time) | When you press *Create New World*, so world generation counts | Never, until you get the item |
+| **IGT** (in-game time) | When you are first in the world | While the game is paused (pause menu, or an unfocused window with pause-on-lost-focus) |
+
+Only a **new** world starts the timer: rejoining an old singleplayer world doesn't. On a server, joining a world younger than 30 seconds starts it. If you already have the item when the run would start, it doesn't start. Leaving the world mid-run abandons it. A **Restart timer** key (unbound by default, see Controls > Key Binds > BlockSpeedRun) restarts the run on the spot.
+
+## Leaderboards in game
+
+The picker shows, for the selected item and seed type (Random Seed / Set Seed):
+
+- the world record time and holder, next to the item,
+- the full leaderboard, fastest first (click a run to open it on the website),
+- **Newest runs** for that item, and **Recent (all items)**: the latest runs submitted anywhere on the site (click one to jump to its item).
+
+Items with a world record get a gold dot in the grid. The filter button narrows the grid to items on the site or with a world record. Double-click an item to make it your target straight away.
+
+All of it comes from the website's read-only API (`/api/v1/items`, `/api/v1/leaderboard`, `/api/v1/recent`), cached for a minute.
+
+## Settings
+
+`config/blockspeedrun.json`:
+
+| Key | Default | |
+| --- | --- | --- |
+| `targetItem` | `""` | The item you race for, e.g. `minecraft:clay_ball` (set from the picker) |
+| `seedType` | `"random"` | `random` or `set`: which board you see |
+| `apiBaseUrl` | `"https://blockspeedrun.com"` | The BlockSpeedRun site to read from, e.g. `http://localhost:3000` while developing the site |
+| `showHud` | `true` | Show the timer |
+| `showWorldRecordInHud` | `true` | Show the world record under the timer |
+
+## Building
+
+Needs only a JDK 21+ to start Gradle: the build downloads Java 25 itself (`gradle/gradle-daemon-jvm.properties`).
+
+```bash
+./gradlew build        # build/libs/blockspeedrun-timer-<version>.jar
+./gradlew runClient    # start Minecraft 26.4 with the mod
+```
+
+Install the jar in your `mods` folder along with [Fabric API](https://modrinth.com/mod/fabric-api) for 26.4, using Fabric Loader 0.20.1 or newer.
+
+### Notes for 26.x
+
+- Item components (names, models) are only bound once a world's data loads, so an `ItemStack` can't be created on the title screen. `ItemComponents` binds the vanilla defaults from `VanillaRegistries` when the picker opens there; joining a world binds the real ones over them.
+- `WorldOpenFlowsMixin` marks the moment a world is created, which is how the mod tells a new world from an old one.

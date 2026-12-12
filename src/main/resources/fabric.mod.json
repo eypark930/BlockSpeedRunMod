@@ -1,0 +1,25 @@
+{
+	"schemaVersion": 1,
+	"id": "blockspeedrun",
+	"version": "${version}",
+	"name": "BlockSpeedRun Timer",
+	"description": "Pick a block or item, start a new world, and race to get it. IGT and RTA timers stop the moment it lands in your inventory. Shows BlockSpeedRun world records and leaderboards.",
+	"authors": ["eypark930"],
+	"contact": {
+		"homepage": "https://blockspeedrun.com",
+		"sources": "https://github.com/eypark930/BlockSpeedRunMod"
+	},
+	"license": "MIT",
+	"icon": "assets/blockspeedrun/icon.png",
+	"environment": "client",
+	"entrypoints": {
+		"client": ["com.blockspeedrun.timer.BlockSpeedRunClient"]
+	},
+	"mixins": ["blockspeedrun.mixins.json"],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.4",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}
