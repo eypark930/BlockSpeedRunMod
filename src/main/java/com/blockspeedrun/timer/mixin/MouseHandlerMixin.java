@@ -46,6 +46,6 @@ public abstract class MouseHandlerMixin {
 	@Inject(method = "onScroll", at = @At("HEAD"))
 	private void blockspeedrun$onScroll(long handle, double xoffset, double yoffset, CallbackInfo ci) {
 		Minecraft mc = Minecraft.getInstance();
-		if ((xoffset != 0.0 || yoffset != 0.0) && mc.gui.overlay() == null) BlockSpeedRunClient.onPlayerInput("scroll");
+		if ((xoffset != 0.0 || yoffset != 0.0) && mc.getOverlay() == null) BlockSpeedRunClient.onPlayerInput("scroll");
 	}
 }

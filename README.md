@@ -1,6 +1,6 @@
 # BlockSpeedRun Timer
 
-A Fabric mod for **Minecraft 26.4** that times item speedruns for [BlockSpeedRun](https://blockspeedrun.com).
+A Fabric mod for **Minecraft 1.21.3** that times item speedruns for [BlockSpeedRun](https://blockspeedrun.com). This branch is the 1.21.3 version; the one for current Minecraft is on `main`, and they all work the same way.
 
 1. On the title screen, click **BlockSpeedRun** (or press **B** in game) and pick any block or item.
 2. Create a new world. The timer waits at 0.000 and starts the moment you first move, look around or press a key in the world.
@@ -55,12 +55,14 @@ Needs only a JDK 21+ to start Gradle: the build downloads Java 25 itself (`gradl
 
 ```bash
 ./gradlew build        # build/libs/blockspeedrun-timer-<version>.jar
-./gradlew runClient    # start Minecraft 26.4 with the mod
+./gradlew runClient    # start Minecraft 1.21.3 with the mod
 ```
 
-Install the jar in your `mods` folder along with [Fabric API](https://modrinth.com/mod/fabric-api) for 26.4, using Fabric Loader 0.20.1 or newer.
+Install the jar in your `mods` folder along with [Fabric API](https://modrinth.com/mod/fabric-api) for 1.21.3, using Fabric Loader 0.16.8 or newer.
 
-### Notes for 26.x
+### Notes for 1.21.3
 
-- Item components (names, models) are only bound once a world's data loads, so an `ItemStack` can't be created on the title screen. `ItemComponents` binds the vanilla defaults from `VanillaRegistries` when the picker opens there; joining a world binds the real ones over them.
 - `WorldOpenFlowsMixin` marks the moment a world is created, which is how the mod tells a new world from an old one.
+- The timer is armed once the server has sent the inventory, the last thing it does on join. By then the world's age is known too, so an old server world isn't mistaken for a new one.
+- `ItemIds` maps the items renamed since 1.21.3 (chain) to the ids the website uses.
+- `Screen.render` draws the background and then the buttons, so the picker draws its grid and panel in `renderBackground`, between the two.
