@@ -1,6 +1,6 @@
 # BlockSpeedRun Timer
 
-A Fabric mod for **Minecraft 1.16.1** that times item speedruns for [BlockSpeedRun](https://blockspeedrun.com). This branch is the 1.16.1 version; the one for current Minecraft is on `main`, and both work the same way.
+A Fabric mod for **Minecraft 1.16.5** that times item speedruns for [BlockSpeedRun](https://blockspeedrun.com). This branch is the 1.16.5 version; the one for current Minecraft is on `main`, and both work the same way.
 
 1. On the title screen, click **BlockSpeedRun** (or press **B** in game) and pick any block or item.
 2. Create a new world. The timer waits at 0.000 and starts the moment you first move, look around or press a key in the world.
@@ -51,7 +51,7 @@ Found a bug, or have an idea for the mod? Tell us in the [BlockSpeedRun Discord]
 
 ## Installing
 
-Put the jar in your `mods` folder, using Fabric Loader 0.14.0 or newer for Minecraft 1.16.1. Nothing else is needed: the parts of Fabric API it uses are inside the jar. It runs on Java 8 and up.
+Put the jar in your `mods` folder, using Fabric Loader 0.14.0 or newer for Minecraft 1.16.5. Nothing else is needed: the parts of Fabric API it uses are inside the jar. It runs on Java 8 and up.
 
 ## Building
 
@@ -59,12 +59,12 @@ Needs only a JDK 21+ to start Gradle: the build downloads the Java it needs (`gr
 
 ```bash
 ./gradlew build        # build/libs/blockspeedrun-timer-<version>.jar
-./gradlew runClient    # start Minecraft 1.16.1 with the mod
+./gradlew runClient    # start Minecraft 1.16.5 with the mod
 ```
 
-### Notes for 1.16.1
+### Notes for 1.16.5
 
-- The code is compiled for Java 8, which is what the Minecraft launcher runs 1.16.1 on. No `java.net.http`, records, `List.of` and so on.
-- `ItemIds` maps the items renamed since 1.16.1 (grass, grass path, scute, chain) to the ids the website uses.
+- The code is compiled for Java 8, which is what the Minecraft launcher runs 1.16.5 on. No `java.net.http`, records, `List.of` and so on.
+- `ItemIds` maps the items renamed since 1.16.5 (grass, grass path, scute, chain) to the ids the website uses.
 - `MinecraftMixin` marks the moment a world is created, which is how the mod tells a new world from an old one.
 - The timer is armed once the server has sent the inventory, the last thing it does on join. By then the world's age is known too, so an old server world isn't mistaken for a new one.

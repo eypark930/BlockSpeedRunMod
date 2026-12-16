@@ -4,7 +4,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * The website knows items by their current Minecraft ids. These are the 1.16.1 items that have
+ * The website knows items by their current Minecraft ids. These are the 1.16.5 items that have
  * been renamed since, so they still find their leaderboards.
  */
 public final class ItemIds {
@@ -26,12 +26,12 @@ public final class ItemIds {
 		TO_GAME.put(site, game);
 	}
 
-	/** The website's id for a 1.16.1 item id. */
+	/** The website's id for a 1.16.5 item id. */
 	public static String toSite(String id) {
 		return TO_SITE.getOrDefault(id, id);
 	}
 
-	/** The 1.16.1 id for one of the website's item ids. */
+	/** The 1.16.5 id for one of the website's item ids. */
 	public static String toGame(String id) {
 		return TO_GAME.getOrDefault(id, id);
 	}
