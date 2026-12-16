@@ -51,12 +51,17 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 	/** A singleplayer world created longer ago than this without being joined doesn't start the timer. */
 	private static final long CREATE_TIMEOUT_NANOS = 5L * 60 * 1_000_000_000;
 
+	/** Arm the timer this long after joining even if the server never sent the inventory. */
+	private static final int INVENTORY_TIMEOUT_TICKS = 40;
+
 	public static final SpeedrunTimer TIMER = new SpeedrunTimer();
 
 	private static KeyMapping openMenuKey;
 	private static KeyMapping restartKey;
-	/** Set on join; the timer is armed on the first tick the player and world both exist. */
+	/** Set on join; the timer is armed once the server has sent the world's age and the player's inventory. */
 	private static boolean pendingStart;
+	private static boolean inventorySynced;
+	private static int ticksSinceJoin;
 	/** System.nanoTime() when "Create New World" was pressed, or 0. Tells a new world from an old one. */
 	private static long worldCreatedAt;
 
@@ -76,6 +81,8 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
 			TIMER.reset();
 			pendingStart = true;
+			inventorySynced = false;
+			ticksSinceJoin = 0;
 		});
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
 			pendingStart = false;
@@ -93,6 +100,11 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		});
 	}
 
+	/** Called when the server sends the player's inventory, the last thing it does on join. */
+	public static void onInventorySynced() {
+		inventorySynced = true;
+	}
+
 	private static void tick(Minecraft client) {
 		while (openMenuKey.consumeClick()) {
 			if (client.gui.screen() == null) client.gui.setScreen(new TargetPickerScreen(null));
@@ -104,7 +116,7 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		Player player = client.player;
 		if (player == null || client.level == null) return;
 
-		if (pendingStart) {
+		if (pendingStart && (inventorySynced || ++ticksSinceJoin > INVENTORY_TIMEOUT_TICKS)) {
 			pendingStart = false;
 			long created = worldCreatedAt;
 			worldCreatedAt = 0;
