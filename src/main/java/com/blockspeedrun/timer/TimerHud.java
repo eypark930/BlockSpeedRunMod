@@ -4,9 +4,9 @@ import com.blockspeedrun.timer.api.ApiModels;
 import com.blockspeedrun.timer.api.BlockSpeedRunApi;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.toasts.Toast;
-import com.blockspeedrun.timer.mixin.ToastManagerAccessor;
+import com.blockspeedrun.timer.mixin.ToastComponentAccessor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -29,10 +29,10 @@ public final class TimerHud {
 	private record Line(String label, String value, int color) {
 	}
 
-	public static void extract(GuiGraphicsExtractor g) {
+	public static void render(GuiGraphics g) {
 		Minecraft mc = Minecraft.getInstance();
 		ModConfig config = ModConfig.get();
-		if (!config.showHud || mc.player == null || mc.gui.hud.isHidden()) return;
+		if (!config.showHud || mc.player == null || mc.options.hideGui) return;
 
 		SpeedrunTimer timer = BlockSpeedRunClient.TIMER;
 		boolean idle = timer.state() == SpeedrunTimer.State.IDLE;
@@ -67,20 +67,20 @@ public final class TimerHud {
 		int right = g.guiWidth() - PAD;
 		int left = right - width - PAD * 2;
 		// Toasts (recipe unlocked, advancements...) stack in the same corner: sit below them.
-		int top = PAD + ((ToastManagerAccessor) mc.gui.toastManager()).blockspeedrun$occupiedSlots().length() * Toast.SLOT_HEIGHT;
+		int top = PAD + ((ToastComponentAccessor) mc.getToasts()).blockspeedrun$occupiedSlots().length() * Toast.SLOT_HEIGHT;
 
 		g.fill(left, top, right, top + height + PAD, 0x90000000);
-		if (timer.state() == SpeedrunTimer.State.FINISHED) g.outline(left, top, right - left, height + PAD, DONE);
+		if (timer.state() == SpeedrunTimer.State.FINISHED) g.renderOutline(left, top, right - left, height + PAD, DONE);
 
 		int x = left + PAD;
 		int y = top + PAD / 2;
-		g.item(new ItemStack(item), x, y);
-		g.text(font, title, x + 18, y + 4, 0xFFFFFFFF, true);
+		g.renderItem(new ItemStack(item), x, y);
+		g.drawString(font, title, x + 18, y + 4, 0xFFFFFFFF, true);
 		y += 18;
 		for (Line line : lines) {
 			int valueWidth = font.width(line.value);
-			if (!line.label.isEmpty()) g.text(font, line.label, x, y, LABEL, true);
-			g.text(font, line.value, right - PAD - valueWidth, y, line.color, true);
+			if (!line.label.isEmpty()) g.drawString(font, line.label, x, y, LABEL, true);
+			g.drawString(font, line.value, right - PAD - valueWidth, y, line.color, true);
 			y += font.lineHeight + 2;
 		}
 	}

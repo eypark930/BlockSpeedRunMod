@@ -1,23 +1,24 @@
 package com.blockspeedrun.timer.screen;
 
 import com.blockspeedrun.timer.BlockSpeedRunClient;
-import com.blockspeedrun.timer.ItemComponents;
+import com.blockspeedrun.timer.ItemIds;
 import com.blockspeedrun.timer.ModConfig;
 import com.blockspeedrun.timer.TimeFormat;
 import com.blockspeedrun.timer.api.ApiModels;
 import com.blockspeedrun.timer.api.BlockSpeedRunApi;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.Util;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.ConfirmLinkScreen;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import org.jspecify.annotations.Nullable;
+import org.lwjgl.glfw.GLFW;
 
 import java.net.URI;
 import java.util.ArrayList;
@@ -33,6 +34,7 @@ import java.util.concurrent.CompletableFuture;
 public class TargetPickerScreen extends Screen {
 	private static final int CELL = 20;
 	private static final int ROW = 12;
+	private static final long DOUBLE_CLICK_MS = 250;
 	/** Where the player column starts: room for "WR", ranks and ages like "11mo". */
 	private static final int NAME_X = 36;
 	private static final int WHITE = 0xFFFFFFFF;
@@ -48,8 +50,6 @@ public class TargetPickerScreen extends Screen {
 	private enum View { LEADERBOARD, NEWEST, SITE_RECENT }
 
 	private final @Nullable Screen parent;
-	/** False only if item components couldn't be bound on the title screen; then no icons are drawn. */
-	private final boolean icons;
 	private final List<Item> allItems = new ArrayList<>();
 	private List<Item> shown = List.of();
 
@@ -66,6 +66,11 @@ public class TargetPickerScreen extends Screen {
 	private @Nullable Item selected;
 	private int gridScroll;
 	private int listScroll;
+	/** The last item clicked and when, to tell a double-click. */
+	private @Nullable Item lastClicked;
+	private long lastClickedAt;
+	/** The item under the mouse this frame, for its tooltip. */
+	private @Nullable Item hoveredItem;
 
 	private volatile ApiModels.@Nullable Leaderboard board;
 	private volatile ApiModels.@Nullable RecentRuns siteRecent;
@@ -80,7 +85,6 @@ public class TargetPickerScreen extends Screen {
 	public TargetPickerScreen(@Nullable Screen parent) {
 		super(Component.translatable("blockspeedrun.picker.title"));
 		this.parent = parent;
-		this.icons = ItemComponents.ensureBound();
 		ModConfig config = ModConfig.get();
 		this.seedType = "set".equals(config.seedType) ? "set" : "random";
 		this.selected = config.hasTarget() ? BlockSpeedRunClient.targetItem(config.targetItem) : null;
@@ -271,20 +275,22 @@ public class TargetPickerScreen extends Screen {
 	public void onClose() {
 		ModConfig.get().seedType = seedType;
 		ModConfig.save();
-		minecraft.gui.setScreen(parent);
+		minecraft.setScreen(parent);
 	}
 
 	// ---------- Input ----------
 
 	@Override
-	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-		if (super.mouseClicked(event, doubleClick)) return true;
-		if (!event.isLeftMouse()) return false;
-		double mx = event.x();
-		double my = event.y();
+	public boolean mouseClicked(double mx, double my, int button) {
+		if (super.mouseClicked(mx, my, button)) return true;
+		if (button != GLFW.GLFW_MOUSE_BUTTON_LEFT) return false;
 
 		Item item = itemAt(mx, my);
 		if (item != null) {
+			long now = Util.getMillis();
+			boolean doubleClick = item == lastClicked && now - lastClickedAt < DOUBLE_CLICK_MS;
+			lastClicked = item;
+			lastClickedAt = now;
 			select(item);
 			if (doubleClick) setTarget();
 			return true;
@@ -356,22 +362,34 @@ public class TargetPickerScreen extends Screen {
 	// ---------- Drawing ----------
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor g) {
-		ModConfig config = ModConfig.get();
+	public void render(GuiGraphics g, int mx, int my, float tickDelta) {
 		raceButton.active = selected != null;
 		websiteButton.active = true;
-		int mx = g.mouseX();
-		int my = g.mouseY();
-
-		g.centeredText(font, title, width / 2, 7, WHITE);
-		drawGrid(g, config, mx, my);
-		drawPanel(g, config, mx, my);
-		super.extractRenderState(g);
+		super.render(g, mx, my, tickDelta);
+		if (hoveredItem != null) g.renderTooltip(font, new ItemStack(hoveredItem), mx, my);
 	}
 
-	private void drawGrid(GuiGraphicsExtractor g, ModConfig config, int mx, int my) {
+	/** Screen.render draws the background and then the buttons; the grid and panel go in between. */
+	@Override
+	public void renderBackground(GuiGraphics g, int mx, int my, float tickDelta) {
+		super.renderBackground(g, mx, my, tickDelta);
+		ModConfig config = ModConfig.get();
+		g.drawCenteredString(font, title, width / 2, 7, WHITE);
+		drawGrid(g, config, mx, my);
+		drawPanel(g, config, mx, my);
+	}
+
+	/** Item icons are drawn well in front of everything else; this draws in front of them. */
+	private static void fillOverItems(GuiGraphics g, int x0, int y0, int x1, int y1, int color) {
+		g.pose().pushPose();
+		g.pose().translate(0, 0, 200);
+		g.fill(x0, y0, x1, y1, color);
+		g.pose().popPose();
+	}
+
+	private void drawGrid(GuiGraphics g, ModConfig config, int mx, int my) {
 		g.fill(gridX - 2, gridY - 2, gridX + gridW + 2, gridY + gridH + 2, PANEL);
-		String target = config.hasTarget() ? config.targetItem : "";
+		String target = config.hasTarget() ? ItemIds.toGame(config.targetItem) : "";
 		Item hovered = null;
 		int first = gridScroll * cols;
 		int count = visibleGridRows() * cols;
@@ -382,20 +400,19 @@ public class TargetPickerScreen extends Screen {
 			String id = itemId(item);
 			boolean isTarget = id.equals(target);
 			if (item == selected) g.fill(x, y, x + CELL, y + CELL, 0x60FFFFFF);
-			if (isTarget) g.outline(x, y, CELL, CELL, GOLD);
-			if (icons) g.item(new ItemStack(item), x + 2, y + 2);
-			else g.centeredText(font, BlockSpeedRunClient.itemName(item).getString().substring(0, 1), x + CELL / 2, y + 6, WHITE);
+			if (isTarget) g.renderOutline(x, y, CELL, CELL, GOLD);
+			g.renderItem(new ItemStack(item), x + 2, y + 2);
 			ApiModels.Item site = BlockSpeedRunApi.itemFor(id);
 			if (site != null && site.records != null && site.records.forSeed(seedType) != null) {
-				g.fill(x + CELL - 4, y + 1, x + CELL - 1, y + 4, GOLD);
+				fillOverItems(g, x + CELL - 4, y + 1, x + CELL - 1, y + 4, GOLD);
 			}
 			if (mx >= x && mx < x + CELL && my >= y && my < y + CELL) {
-				g.fill(x, y, x + CELL, y + CELL, 0x40FFFFFF);
+				fillOverItems(g, x, y, x + CELL, y + CELL, 0x40FFFFFF);
 				hovered = item;
 			}
 		}
 		if (shown.isEmpty()) {
-			g.centeredText(font, Component.translatable("blockspeedrun.picker.no_items"), gridX + gridW / 2, gridY + 20, GRAY);
+			g.drawCenteredString(font, Component.translatable("blockspeedrun.picker.no_items"), gridX + gridW / 2, gridY + 20, GRAY);
 		}
 		int maxScroll = maxGridScroll();
 		if (maxScroll > 0) {
@@ -403,22 +420,19 @@ public class TargetPickerScreen extends Screen {
 			int barY = gridY + (gridH - barH) * gridScroll / maxScroll;
 			g.fill(gridX + gridW, barY, gridX + gridW + 2, barY + barH, 0xFF888888);
 		}
-		if (hovered != null) {
-			if (icons) g.setTooltipForNextFrame(font, new ItemStack(hovered), mx, my);
-			else g.setTooltipForNextFrame(font, BlockSpeedRunClient.itemName(hovered), mx, my);
-		}
+		hoveredItem = hovered;
 	}
 
-	private void drawPanel(GuiGraphicsExtractor g, ModConfig config, int mx, int my) {
+	private void drawPanel(GuiGraphics g, ModConfig config, int mx, int my) {
 		int x0 = panelX;
 		int x1 = panelX + panelW;
 		g.fill(x0, panelY, x1, panelY + panelH, PANEL);
 
 		if (view == View.SITE_RECENT) {
-			g.text(font, Component.translatable("blockspeedrun.picker.site_recent"), x0 + 6, panelY + 8, GOLD, true);
-			g.text(font, Component.translatable("blockspeedrun.picker.site_recent_hint"), x0 + 6, panelY + 22, GRAY, false);
+			g.drawString(font, Component.translatable("blockspeedrun.picker.site_recent"), x0 + 6, panelY + 8, GOLD, true);
+			g.drawString(font, Component.translatable("blockspeedrun.picker.site_recent_hint"), x0 + 6, panelY + 22, GRAY, false);
 		} else if (selected == null) {
-			g.textWithWordWrap(font, Component.translatable("blockspeedrun.picker.pick_hint"), x0 + 6, panelY + 8, panelW - 12, GRAY);
+			g.drawWordWrap(font, Component.translatable("blockspeedrun.picker.pick_hint"), x0 + 6, panelY + 8, panelW - 12, GRAY);
 		} else {
 			drawHeader(g, config, x0, x1);
 		}
@@ -426,17 +440,17 @@ public class TargetPickerScreen extends Screen {
 		// Column headings and rows.
 		boolean recentView = view != View.LEADERBOARD;
 		int headY = listY;
-		g.text(font, recentView ? "" : "#", x0 + 6, headY, DARK, false);
-		g.text(font, Component.translatable(view == View.SITE_RECENT ? "blockspeedrun.picker.col_item" : "blockspeedrun.picker.col_player"), x0 + NAME_X, headY, DARK, false);
+		g.drawString(font, recentView ? "" : "#", x0 + 6, headY, DARK, false);
+		g.drawString(font, Component.translatable(view == View.SITE_RECENT ? "blockspeedrun.picker.col_item" : "blockspeedrun.picker.col_player"), x0 + NAME_X, headY, DARK, false);
 		Component timeHead = Component.translatable("blockspeedrun.picker.col_time");
-		g.text(font, timeHead, x1 - 6 - font.width(timeHead), headY, DARK, false);
-		g.horizontalLine(x0 + 4, x1 - 5, headY + ROW - 2, 0x40FFFFFF);
+		g.drawString(font, timeHead, x1 - 6 - font.width(timeHead), headY, DARK, false);
+		g.hLine(x0 + 4, x1 - 5, headY + ROW - 2, 0x40FFFFFF);
 
 		int listTop = listY + ROW + 2;
 		List<ApiModels.Run> rows = rows();
 		if (rows.isEmpty()) {
 			Component msg = status();
-			if (msg != null) g.textWithWordWrap(font, msg, x0 + 6, listTop + 4, panelW - 12, failed ? RED : GRAY);
+			if (msg != null) g.drawWordWrap(font, msg, x0 + 6, listTop + 4, panelW - 12, failed ? RED : GRAY);
 			return;
 		}
 
@@ -453,23 +467,23 @@ public class TargetPickerScreen extends Screen {
 		g.disableScissor();
 	}
 
-	private void drawHeader(GuiGraphicsExtractor g, ModConfig config, int x0, int x1) {
+	private void drawHeader(GuiGraphics g, ModConfig config, int x0, int x1) {
 		Item item = selected;
 		if (item == null) return;
 		int top = panelY + 6;
 
 		// Big icon in a box, like a hotbar slot.
-		g.outline(x0 + 5, top - 1, 34, 34, 0xFF555555);
-		g.pose().pushMatrix();
-		g.pose().translate(x0 + 6, top);
-		g.pose().scale(2f, 2f);
-		if (icons) g.item(new ItemStack(item), 0, 0);
-		g.pose().popMatrix();
+		g.renderOutline(x0 + 5, top - 1, 34, 34, 0xFF555555);
+		g.pose().pushPose();
+		g.pose().translate(x0 + 6, top, 0);
+		g.pose().scale(2f, 2f, 2f);
+		g.renderItem(new ItemStack(item), 0, 0);
+		g.pose().popPose();
 
 		Component name = BlockSpeedRunClient.itemName(item);
-		g.text(font, name, x0 + 44, top + 4, WHITE, true);
+		g.drawString(font, name, x0 + 44, top + 4, WHITE, true);
 		String id = itemId(item);
-		boolean isTarget = id.equals(config.targetItem);
+		boolean isTarget = id.equals(ItemIds.toGame(config.targetItem));
 		// World record, top right.
 		ApiModels.Leaderboard b = board;
 		ApiModels.Run wr = b == null ? null : b.worldRecord;
@@ -478,43 +492,43 @@ public class TargetPickerScreen extends Screen {
 		Component sub = isTarget
 				? Component.translatable("blockspeedrun.picker.is_target").withColor(GREEN)
 				: Component.literal(trim(id, subMax)).withColor(DARK);
-		g.text(font, sub, x0 + 44, top + 18, WHITE, false);
+		g.drawString(font, sub, x0 + 44, top + 18, WHITE, false);
 		if (wr != null) {
 			String time = TimeFormat.format(wr.timeMs);
 			int right = x1 - 6;
-			g.text(font, "WR", right - font.width("WR"), top, GOLD, true);
-			g.pose().pushMatrix();
+			g.drawString(font, "WR", right - font.width("WR"), top, GOLD, true);
+			g.pose().pushPose();
 			int timeW = font.width(time) * 3 / 2;
-			g.pose().translate(right - timeW, top + 10);
-			g.pose().scale(1.5f, 1.5f);
-			g.text(font, time, 0, 0, WHITE, true);
-			g.pose().popMatrix();
-			g.text(font, by, right - font.width(by), top + 25, GRAY, false);
+			g.pose().translate(right - timeW, top + 10, 0);
+			g.pose().scale(1.5f, 1.5f, 1f);
+			g.drawString(font, time, 0, 0, WHITE, true);
+			g.pose().popPose();
+			g.drawString(font, by, right - font.width(by), top + 25, GRAY, false);
 		}
 	}
 
-	private void drawRow(GuiGraphicsExtractor g, ApiModels.Run run, int x0, int x1, int y) {
+	private void drawRow(GuiGraphics g, ApiModels.Run run, int x0, int x1, int y) {
 		String time = run.time != null ? run.time : TimeFormat.format(run.timeMs);
 		int timeX = x1 - 6 - font.width(time);
 		if (view == View.LEADERBOARD) {
 			int rank = run.rank == null ? 0 : run.rank;
 			String label = rank == 1 ? "WR" : String.valueOf(rank);
-			g.text(font, label, x0 + 6, y, rank == 1 ? GOLD : GRAY, false);
-			g.text(font, trim(run.player, timeX - (x0 + NAME_X) - 6), x0 + NAME_X, y, rank == 1 ? GOLD : WHITE, false);
-			g.text(font, time, timeX, y, rank == 1 ? GOLD : WHITE, false);
+			g.drawString(font, label, x0 + 6, y, rank == 1 ? GOLD : GRAY, false);
+			g.drawString(font, trim(run.player, timeX - (x0 + NAME_X) - 6), x0 + NAME_X, y, rank == 1 ? GOLD : WHITE, false);
+			g.drawString(font, time, timeX, y, rank == 1 ? GOLD : WHITE, false);
 			return;
 		}
 
 		String age = ago(run.submittedAt);
-		g.text(font, age, x0 + 6, y, DARK, false);
+		g.drawString(font, age, x0 + 6, y, DARK, false);
 		String who = run.player;
 		if (view == View.SITE_RECENT && run.item != null) {
 			Item item = run.item.itemId == null ? null : BlockSpeedRunClient.targetItem(run.item.itemId);
 			String itemName = item != null ? BlockSpeedRunClient.itemName(item).getString() : run.item.name;
 			who = itemName + " - " + run.player;
 		}
-		g.text(font, trim(who, timeX - (x0 + NAME_X) - 6), x0 + NAME_X, y, WHITE, false);
-		g.text(font, time, timeX, y, WHITE, false);
+		g.drawString(font, trim(who, timeX - (x0 + NAME_X) - 6), x0 + NAME_X, y, WHITE, false);
+		g.drawString(font, time, timeX, y, WHITE, false);
 	}
 
 	private @Nullable Component status() {

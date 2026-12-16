@@ -1,6 +1,7 @@
 package com.blockspeedrun.timer.api;
 
 import com.blockspeedrun.timer.BlockSpeedRunClient;
+import com.blockspeedrun.timer.ItemIds;
 import com.blockspeedrun.timer.ModConfig;
 import com.google.gson.Gson;
 
@@ -37,7 +38,7 @@ public final class BlockSpeedRunApi {
 	}
 
 	private static final Map<String, Cached<?>> CACHE = new ConcurrentHashMap<>();
-	/** Site items keyed by in-game id, filled by {@link #items()}. */
+	/** Site items keyed by the website's item id, filled by {@link #items()}. */
 	private static volatile Map<String, ApiModels.Item> itemsById = Map.of();
 
 	private BlockSpeedRunApi() {
@@ -59,7 +60,7 @@ public final class BlockSpeedRunApi {
 
 	/** The site's entry for an in-game item, once {@link #items()} has loaded; null otherwise. */
 	public static ApiModels.Item itemFor(String itemId) {
-		return itemsById.get(itemId);
+		return itemsById.get(ItemIds.toSite(itemId));
 	}
 
 	public static boolean itemsLoaded() {
@@ -67,7 +68,7 @@ public final class BlockSpeedRunApi {
 	}
 
 	public static CompletableFuture<ApiModels.Leaderboard> leaderboard(String itemId, String seedType) {
-		return get("/api/v1/leaderboard?limit=100&seed=" + enc(seedType) + "&item=" + enc(itemId), ApiModels.Leaderboard.class);
+		return get("/api/v1/leaderboard?limit=100&seed=" + enc(seedType) + "&item=" + enc(ItemIds.toSite(itemId)), ApiModels.Leaderboard.class);
 	}
 
 	public static CompletableFuture<ApiModels.RecentRuns> recent(String seedType) {
