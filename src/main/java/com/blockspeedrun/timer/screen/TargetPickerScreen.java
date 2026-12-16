@@ -6,6 +6,7 @@ import com.blockspeedrun.timer.ModConfig;
 import com.blockspeedrun.timer.TimeFormat;
 import com.blockspeedrun.timer.api.ApiModels;
 import com.blockspeedrun.timer.api.BlockSpeedRunApi;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -279,7 +280,7 @@ public class TargetPickerScreen extends Screen {
 	@Override
 	public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
 		if (super.mouseClicked(event, doubleClick)) return true;
-		if (!event.isLeftMouse()) return false;
+		if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) return false;
 		double mx = event.x();
 		double my = event.y();
 
@@ -356,17 +357,15 @@ public class TargetPickerScreen extends Screen {
 	// ---------- Drawing ----------
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor g) {
+	public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float tickDelta) {
 		ModConfig config = ModConfig.get();
 		raceButton.active = selected != null;
 		websiteButton.active = true;
-		int mx = g.mouseX();
-		int my = g.mouseY();
 
 		g.centeredText(font, title, width / 2, 7, WHITE);
 		drawGrid(g, config, mx, my);
 		drawPanel(g, config, mx, my);
-		super.extractRenderState(g);
+		super.extractRenderState(g, mx, my, tickDelta);
 	}
 
 	private void drawGrid(GuiGraphicsExtractor g, ModConfig config, int mx, int my) {
