@@ -1,8 +1,9 @@
 {
 	"required": true,
 	"package": "com.blockspeedrun.timer.mixin",
-	"compatibilityLevel": "JAVA_25",
+	"compatibilityLevel": "JAVA_21",
 	"client": [
+		"ClientPacketListenerMixin",
 		"KeyMappingMixin",
 		"MouseHandlerMixin",
 		"ToastManagerAccessor",
