@@ -37,7 +37,9 @@ public abstract class MouseHandlerMixin {
 	}
 
 	@Inject(method = "turnPlayer", at = @At("HEAD"))
-	private void blockspeedrun$onTurn(double mousea, CallbackInfo ci) {
+	private void blockspeedrun$onTurn(CallbackInfo ci) {
+		// Runs every frame here, and throws the movement away unless the mouse is grabbed.
+		if (!mouseGrabbed || !Minecraft.getInstance().isWindowActive()) return;
 		if (accumulatedDX == 0.0 && accumulatedDY == 0.0) return;
 		if (System.nanoTime() - blockspeedrun$grabbedAt < GRAB_SETTLE_NANOS) return;
 		BlockSpeedRunClient.onPlayerInput("mouse turn");
@@ -46,6 +48,6 @@ public abstract class MouseHandlerMixin {
 	@Inject(method = "onScroll", at = @At("HEAD"))
 	private void blockspeedrun$onScroll(long handle, double xoffset, double yoffset, CallbackInfo ci) {
 		Minecraft mc = Minecraft.getInstance();
-		if ((xoffset != 0.0 || yoffset != 0.0) && mc.gui.overlay() == null) BlockSpeedRunClient.onPlayerInput("scroll");
+		if ((xoffset != 0.0 || yoffset != 0.0) && mc.getOverlay() == null) BlockSpeedRunClient.onPlayerInput("scroll");
 	}
 }
