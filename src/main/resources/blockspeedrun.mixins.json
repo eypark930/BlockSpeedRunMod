@@ -1,12 +1,14 @@
 {
 	"required": true,
 	"package": "com.blockspeedrun.timer.mixin",
-	"compatibilityLevel": "JAVA_25",
+	"compatibilityLevel": "JAVA_8",
 	"client": [
+		"ClientPacketListenerMixin",
+		"GuiMixin",
 		"KeyMappingMixin",
+		"MinecraftMixin",
 		"MouseHandlerMixin",
-		"ToastManagerAccessor",
-		"WorldOpenFlowsMixin"
+		"TitleScreenMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

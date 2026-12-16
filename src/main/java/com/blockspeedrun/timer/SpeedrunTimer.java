@@ -82,11 +82,9 @@ public final class SpeedrunTimer {
 	}
 
 	public long rtaMillis() {
-		return switch (state) {
-			case IDLE, READY -> 0;
-			case RUNNING -> (System.nanoTime() - rtaStart) / 1_000_000;
-			case FINISHED -> (rtaEnd - rtaStart) / 1_000_000;
-		};
+		if (state == State.IDLE || state == State.READY) return 0;
+		long end = state == State.FINISHED ? rtaEnd : System.nanoTime();
+		return (end - rtaStart) / 1_000_000;
 	}
 
 	public long igtMillis() {

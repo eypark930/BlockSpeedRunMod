@@ -1,5 +1,5 @@
 plugins {
-	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+	id 'net.fabricmc.fabric-loom-remap' version "${loom_version}"
 }
 
 version = project.mod_version
@@ -10,6 +10,8 @@ base {
 }
 
 loom {
+	accessWidenerPath = file("src/main/resources/blockspeedrun.accesswidener")
+
 	mods {
 		"blockspeedrun" {
 			sourceSet sourceSets.main
@@ -19,8 +21,17 @@ loom {
 
 dependencies {
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
-	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
-	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+	mappings loom.officialMojangMappings()
+	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+
+	compileOnly "com.google.code.findbugs:jsr305:3.0.2" // @Nullable
+
+	// The few parts of Fabric API the mod needs, packed inside the jar: no separate download.
+	["fabric-api-base", "fabric-resource-loader-v0", "fabric-key-binding-api-v1"].each {
+		def module = fabricApi.module(it, project.fabric_api_version)
+		modImplementation(module)
+		include(module)
+	}
 }
 
 processResources {
@@ -33,14 +44,12 @@ processResources {
 }
 
 java {
-	toolchain {
-		languageVersion = JavaLanguageVersion.of(25)
-	}
 	withSourcesJar()
 }
 
+// Minecraft 1.16.1 runs on Java 8, so the mod has to as well.
 tasks.withType(JavaCompile).configureEach {
-	it.options.release = 25
+	it.options.release = 8
 	it.options.encoding = "UTF-8"
 }
 

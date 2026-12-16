@@ -5,6 +5,7 @@ import com.google.gson.GsonBuilder;
 import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -32,7 +33,7 @@ public final class ModConfig {
 	public static void load() {
 		if (Files.exists(FILE)) {
 			try {
-				ModConfig read = GSON.fromJson(Files.readString(FILE), ModConfig.class);
+				ModConfig read = GSON.fromJson(new String(Files.readAllBytes(FILE), StandardCharsets.UTF_8), ModConfig.class);
 				if (read != null) instance = read;
 			} catch (IOException | RuntimeException e) {
 				BlockSpeedRunClient.LOGGER.warn("Could not read {}, using defaults", FILE, e);
@@ -44,18 +45,18 @@ public final class ModConfig {
 	public static void save() {
 		try {
 			Files.createDirectories(FILE.getParent());
-			Files.writeString(FILE, GSON.toJson(instance));
+			Files.write(FILE, GSON.toJson(instance).getBytes(StandardCharsets.UTF_8));
 		} catch (IOException e) {
 			BlockSpeedRunClient.LOGGER.warn("Could not save {}", FILE, e);
 		}
 	}
 
 	public boolean hasTarget() {
-		return targetItem != null && !targetItem.isBlank();
+		return targetItem != null && !targetItem.trim().isEmpty();
 	}
 
 	public String baseUrl() {
-		String url = apiBaseUrl == null || apiBaseUrl.isBlank() ? "https://blockspeedrun.com" : apiBaseUrl.trim();
+		String url = apiBaseUrl == null || apiBaseUrl.trim().isEmpty() ? "https://blockspeedrun.com" : apiBaseUrl.trim();
 		return url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
 	}
 }

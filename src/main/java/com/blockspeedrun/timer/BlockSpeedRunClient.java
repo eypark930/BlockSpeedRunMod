@@ -5,44 +5,40 @@ import com.blockspeedrun.timer.api.BlockSpeedRunApi;
 import com.blockspeedrun.timer.screen.TargetPickerScreen;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
-import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
-import net.fabricmc.fabric.api.client.screen.v1.Screens;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
-import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.Registry;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.resources.Identifier;
+import net.minecraft.network.chat.TextComponent;
+import net.minecraft.network.chat.TranslatableComponent;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+import org.lwjgl.glfw.GLFW;
 
-import java.net.URI;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 public class BlockSpeedRunClient implements ClientModInitializer {
 	public static final String MOD_ID = "blockspeedrun";
 	/** The BlockSpeedRun Discord server; this invite never expires. */
 	public static final String DISCORD_URL = "https://discord.gg/mPwPDSJuzE";
-	public static final Logger LOGGER = LoggerFactory.getLogger("BlockSpeedRun");
+	public static final Logger LOGGER = LogManager.getLogger("BlockSpeedRun");
 	public static final String VERSION = FabricLoader.getInstance().getModContainer(MOD_ID)
 			.map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse("dev");
 
@@ -51,12 +47,17 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 	/** A singleplayer world created longer ago than this without being joined doesn't start the timer. */
 	private static final long CREATE_TIMEOUT_NANOS = 5L * 60 * 1_000_000_000;
 
+	/** Arm the timer this long after joining even if the server never sent the inventory. */
+	private static final int INVENTORY_TIMEOUT_TICKS = 40;
+
 	public static final SpeedrunTimer TIMER = new SpeedrunTimer();
 
 	private static KeyMapping openMenuKey;
 	private static KeyMapping restartKey;
-	/** Set on join; the timer is armed on the first tick the player and world both exist. */
+	/** Set on join; the timer is armed once the server has sent the world's age and the player's inventory. */
 	private static boolean pendingStart;
+	private static boolean inventorySynced;
+	private static int ticksSinceJoin;
 	/** System.nanoTime() when "Create New World" was pressed, or 0. Tells a new world from an old one. */
 	private static long worldCreatedAt;
 
@@ -65,37 +66,36 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		ModConfig.load();
 		BlockSpeedRunApi.items(); // warm the cache so the picker opens with records already loaded
 
-		KeyMapping.Category category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath(MOD_ID, "keys"));
-		openMenuKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-				"key.blockspeedrun.open_menu", InputConstants.Type.KEYBOARD, InputConstants.KEY_B, category));
-		restartKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-				"key.blockspeedrun.restart", InputConstants.Type.KEYBOARD, InputConstants.UNKNOWN.getValue(), category));
-
-		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "timer"), TimerHud::extract);
-
-		ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
-			TIMER.reset();
-			pendingStart = true;
-		});
-		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
-			pendingStart = false;
-			if (TIMER.state() == SpeedrunTimer.State.READY || TIMER.state() == SpeedrunTimer.State.RUNNING) TIMER.reset();
-		});
-
-		ClientTickEvents.END_CLIENT_TICK.register(BlockSpeedRunClient::tick);
-
-		ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
-			if (!(screen instanceof TitleScreen)) return;
-			Screens.getWidgets(screen).add(Button.builder(Component.translatable("blockspeedrun.button.menu"),
-							b -> client.gui.setScreen(new TargetPickerScreen(screen)))
-					.bounds(width / 2 + 104, height / 4 + 48, 98, 20)
-					.build());
-		});
+		String category = "key.category.blockspeedrun.keys";
+		openMenuKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+				"key.blockspeedrun.open_menu", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_B, category));
+		restartKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+				"key.blockspeedrun.restart", InputConstants.Type.KEYSYM, InputConstants.UNKNOWN.getValue(), category));
 	}
 
-	private static void tick(Minecraft client) {
+	/** Called when the player joins a world or server. */
+	public static void onJoin() {
+		TIMER.reset();
+		pendingStart = true;
+		inventorySynced = false;
+		ticksSinceJoin = 0;
+	}
+
+	/** Called when the server sends the player's inventory, the last thing it does on join. */
+	public static void onInventorySynced() {
+		inventorySynced = true;
+	}
+
+	/** Called when the player leaves a world or server. */
+	public static void onLeave() {
+		pendingStart = false;
+		if (TIMER.state() == SpeedrunTimer.State.READY || TIMER.state() == SpeedrunTimer.State.RUNNING) TIMER.reset();
+	}
+
+	/** Called at the end of every client tick. */
+	public static void tick(Minecraft client) {
 		while (openMenuKey.consumeClick()) {
-			if (client.gui.screen() == null) client.gui.setScreen(new TargetPickerScreen(null));
+			if (client.screen == null) client.setScreen(new TargetPickerScreen(null));
 		}
 		while (restartKey.consumeClick()) {
 			if (client.player != null) startRun(client, true);
@@ -104,7 +104,7 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		Player player = client.player;
 		if (player == null || client.level == null) return;
 
-		if (pendingStart) {
+		if (pendingStart && (inventorySynced || ++ticksSinceJoin > INVENTORY_TIMEOUT_TICKS)) {
 			pendingStart = false;
 			long created = worldCreatedAt;
 			worldCreatedAt = 0;
@@ -138,7 +138,7 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 	public static void onPlayerInput(String source) {
 		Minecraft client = Minecraft.getInstance();
 		if (TIMER.state() != SpeedrunTimer.State.READY || client.player == null) return;
-		if (client.gui.screen() != null || client.isPaused()) return;
+		if (client.screen != null || client.isPaused()) return;
 		TIMER.start();
 		LOGGER.info("Run started by the first input: {}", source);
 	}
@@ -147,7 +147,7 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 	public static void onKeyPressed(InputConstants.Key key) {
 		if (TIMER.state() != SpeedrunTimer.State.READY) return;
 		for (KeyMapping mapping : gameplayKeys(Minecraft.getInstance())) {
-			if (mapping.matches(key)) {
+			if (mapping.key.equals(key)) {
 				onPlayerInput(mapping.getName());
 				return;
 			}
@@ -164,10 +164,10 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 	/** Keys that act in the world. Chat, the player list, screenshots, F3 and the like don't start a run. */
 	private static List<KeyMapping> gameplayKeys(Minecraft client) {
 		Options o = client.options;
-		List<KeyMapping> keys = new ArrayList<>(List.of(o.keyUp, o.keyLeft, o.keyDown, o.keyRight, o.keyJump,
+		List<KeyMapping> keys = new ArrayList<>(Arrays.asList(o.keyUp, o.keyLeft, o.keyDown, o.keyRight, o.keyJump,
 				o.keyShift, o.keySprint, o.keyInventory, o.keySwapOffhand, o.keyDrop, o.keyUse, o.keyAttack,
 				o.keyPickItem));
-		keys.addAll(List.of(o.keyHotbarSlots));
+		keys.addAll(Arrays.asList(o.keyHotbarSlots));
 		return keys;
 	}
 
@@ -184,11 +184,11 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		ModConfig config = ModConfig.get();
 		Item target = config.hasTarget() ? targetItem(config.targetItem) : null;
 		if (target == null) {
-			if (manual) chat(client, prefix().append(Component.translatable("blockspeedrun.chat.no_target")));
+			if (manual) chat(client, prefix().append(new TranslatableComponent("blockspeedrun.chat.no_target")));
 			return;
 		}
 		if (client.player != null && hasItem(client.player, target)) {
-			chat(client, prefix().append(Component.translatable("blockspeedrun.chat.already_have", itemName(target))));
+			chat(client, prefix().append(new TranslatableComponent("blockspeedrun.chat.already_have", itemName(target))));
 			TIMER.reset();
 			return;
 		}
@@ -197,61 +197,60 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 	}
 
 	public static Item targetItem(String id) {
-		Identifier key = Identifier.tryParse(id);
+		ResourceLocation key = ResourceLocation.tryParse(ItemIds.toGame(id));
 		if (key == null) return null;
-		Item item = BuiltInRegistries.ITEM.getValue(key);
+		Item item = Registry.ITEM.get(key);
 		return item == Items.AIR ? null : item;
 	}
 
 	/** True when the item is anywhere in the inventory, or held on the cursor (e.g. just crafted). */
 	private static boolean hasItem(Player player, Item item) {
-		Inventory inventory = player.getInventory();
+		Inventory inventory = player.inventory;
 		for (int i = 0; i < inventory.getContainerSize(); i++) {
 			if (inventory.getItem(i).getItem() == item) return true;
 		}
-		return player.containerMenu.getCarried().getItem() == item;
+		return inventory.getCarried().getItem() == item;
 	}
 
 	private static void announceFinish(Minecraft client, Item item) {
 		long igt = TIMER.igtMillis();
 		long rta = TIMER.rtaMillis();
-		client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE));
+		client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1.0F));
 
-		MutableComponent msg = prefix().append(Component.translatable("blockspeedrun.chat.finished",
+		MutableComponent msg = prefix().append(new TranslatableComponent("blockspeedrun.chat.finished",
 				itemName(item).copy().withStyle(ChatFormatting.WHITE),
-				Component.literal(TimeFormat.format(igt)).withStyle(ChatFormatting.GREEN),
-				Component.literal(TimeFormat.format(rta)).withStyle(ChatFormatting.AQUA)));
+				new TextComponent(TimeFormat.format(igt)).withStyle(ChatFormatting.GREEN),
+				new TextComponent(TimeFormat.format(rta)).withStyle(ChatFormatting.AQUA)));
 
 		ApiModels.Item site = BlockSpeedRunApi.itemFor(TIMER.targetItem());
 		if (site != null) {
 			ApiModels.Record wr = site.records == null ? null : site.records.forSeed(TIMER.seedType());
 			if (wr == null || igt < wr.timeMs) {
-				msg.append(Component.literal(" ")).append(Component.translatable("blockspeedrun.chat.beats_wr")
+				msg.append(new TextComponent(" ")).append(new TranslatableComponent("blockspeedrun.chat.beats_wr")
 						.withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD));
 			}
 			String url = BlockSpeedRunApi.submitUrl(site.id, TIMER.seedType());
-			msg.append(Component.literal(" ")).append(Component.translatable("blockspeedrun.chat.submit")
-					.withStyle(s -> s.withColor(ChatFormatting.YELLOW).withUnderlined(true)
-							.withClickEvent(new ClickEvent.OpenUrl(URI.create(url)))
-							.withHoverEvent(new HoverEvent.ShowText(Component.literal(url)))));
+			msg.append(new TextComponent(" ")).append(new TranslatableComponent("blockspeedrun.chat.submit")
+					.withStyle(s -> s.withColor(ChatFormatting.YELLOW).applyFormat(ChatFormatting.UNDERLINE)
+							.withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, url))
+							.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, new TextComponent(url)))));
 		}
-		msg.append(Component.literal(" ")).append(Component.translatable("blockspeedrun.chat.discord")
-				.withStyle(s -> s.withColor(ChatFormatting.BLUE).withUnderlined(true)
-						.withClickEvent(new ClickEvent.OpenUrl(URI.create(DISCORD_URL)))
-						.withHoverEvent(new HoverEvent.ShowText(Component.literal(DISCORD_URL)))));
+		msg.append(new TextComponent(" ")).append(new TranslatableComponent("blockspeedrun.chat.discord")
+				.withStyle(s -> s.withColor(ChatFormatting.BLUE).applyFormat(ChatFormatting.UNDERLINE)
+						.withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, DISCORD_URL))
+						.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, new TextComponent(DISCORD_URL)))));
 		chat(client, msg);
 	}
 
 	public static Component itemName(Item item) {
-		if (!ItemComponents.isBound()) return Component.translatable(item.getDescriptionId());
 		return new ItemStack(item).getHoverName();
 	}
 
 	private static void chat(Minecraft client, Component message) {
-		client.gui.hud.getChat().addClientSystemMessage(message);
+		client.gui.getChat().addMessage(message);
 	}
 
 	public static MutableComponent prefix() {
-		return Component.literal("[BlockSpeedRun] ").withStyle(ChatFormatting.GOLD);
+		return new TextComponent("[BlockSpeedRun] ").withStyle(ChatFormatting.GOLD);
 	}
 }

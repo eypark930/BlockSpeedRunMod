@@ -2,12 +2,12 @@ package com.blockspeedrun.timer;
 
 import com.blockspeedrun.timer.api.ApiModels;
 import com.blockspeedrun.timer.api.BlockSpeedRunApi;
+import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.toasts.Toast;
-import com.blockspeedrun.timer.mixin.ToastManagerAccessor;
+import net.minecraft.client.gui.components.toasts.ToastComponent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.TranslatableComponent;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
@@ -26,18 +26,30 @@ public final class TimerHud {
 	private TimerHud() {
 	}
 
-	private record Line(String label, String value, int color) {
+	/** The height of one toast; they stack in slots this tall. */
+	private static final int TOAST_HEIGHT = 32;
+
+	private static final class Line {
+		final String label;
+		final String value;
+		final int color;
+
+		Line(String label, String value, int color) {
+			this.label = label;
+			this.value = value;
+			this.color = color;
+		}
 	}
 
-	public static void extract(GuiGraphicsExtractor g) {
+	public static void render(PoseStack pose) {
 		Minecraft mc = Minecraft.getInstance();
 		ModConfig config = ModConfig.get();
-		if (!config.showHud || mc.player == null || mc.gui.hud.isHidden()) return;
+		if (!config.showHud || mc.player == null || mc.options.hideGui) return;
 
 		SpeedrunTimer timer = BlockSpeedRunClient.TIMER;
 		boolean idle = timer.state() == SpeedrunTimer.State.IDLE;
 		String targetId = idle ? config.targetItem : timer.targetItem();
-		if (targetId == null || targetId.isBlank()) return;
+		if (targetId == null || targetId.trim().isEmpty()) return;
 		Item item = BlockSpeedRunClient.targetItem(targetId);
 		if (item == null) return;
 
@@ -45,12 +57,12 @@ public final class TimerHud {
 		Component title = BlockSpeedRunClient.itemName(item);
 		List<Line> lines = new ArrayList<>();
 		if (idle) {
-			lines.add(new Line("", Component.translatable("blockspeedrun.hud.waiting").getString(), DIM));
+			lines.add(new Line("", new TranslatableComponent("blockspeedrun.hud.waiting").getString(), DIM));
 		} else {
 			boolean done = timer.state() == SpeedrunTimer.State.FINISHED;
 			boolean ready = timer.state() == SpeedrunTimer.State.READY;
 			int color = done ? DONE : ready ? DIM : RUNNING;
-			if (ready) lines.add(new Line("", Component.translatable("blockspeedrun.hud.ready").getString(), DIM));
+			if (ready) lines.add(new Line("", new TranslatableComponent("blockspeedrun.hud.ready").getString(), DIM));
 			lines.add(new Line("IGT ", TimeFormat.format(timer.igtMillis()), color));
 			lines.add(new Line("RTA ", TimeFormat.format(timer.rtaMillis()), color));
 		}
@@ -64,24 +76,32 @@ public final class TimerHud {
 		int width = 18 + font.width(title);
 		for (Line line : lines) width = Math.max(width, font.width(line.label) + font.width(line.value));
 		int height = 18 + lines.size() * (font.lineHeight + 2);
-		int right = g.guiWidth() - PAD;
+		int right = mc.getWindow().getGuiScaledWidth() - PAD;
 		int left = right - width - PAD * 2;
 		// Toasts (recipe unlocked, advancements...) stack in the same corner: sit below them.
-		int top = PAD + ((ToastManagerAccessor) mc.gui.toastManager()).blockspeedrun$occupiedSlots().length() * Toast.SLOT_HEIGHT;
+		int top = PAD + toastSlots(mc.getToasts()) * TOAST_HEIGHT;
 
-		g.fill(left, top, right, top + height + PAD, 0x90000000);
-		if (timer.state() == SpeedrunTimer.State.FINISHED) g.outline(left, top, right - left, height + PAD, DONE);
+		Draw.fill(pose, left, top, right, top + height + PAD, 0x90000000);
+		if (timer.state() == SpeedrunTimer.State.FINISHED) Draw.outline(pose, left, top, right - left, height + PAD, DONE);
 
 		int x = left + PAD;
 		int y = top + PAD / 2;
-		g.item(new ItemStack(item), x, y);
-		g.text(font, title, x + 18, y + 4, 0xFFFFFFFF, true);
+		Draw.item(new ItemStack(item), x, y);
+		Draw.text(pose, font, title, x + 18, y + 4, 0xFFFFFFFF, true);
 		y += 18;
 		for (Line line : lines) {
 			int valueWidth = font.width(line.value);
-			if (!line.label.isEmpty()) g.text(font, line.label, x, y, LABEL, true);
-			g.text(font, line.value, right - PAD - valueWidth, y, line.color, true);
+			if (!line.label.isEmpty()) Draw.text(pose, font, line.label, x, y, LABEL, true);
+			Draw.text(pose, font, line.value, right - PAD - valueWidth, y, line.color, true);
 			y += font.lineHeight + 2;
 		}
+	}
+
+	/** How far down the toasts reach, in slots. */
+	private static int toastSlots(ToastComponent toasts) {
+		for (int i = toasts.visible.length; i > 0; i--) {
+			if (toasts.visible[i - 1] != null) return i;
+		}
+		return 0;
 	}
 }

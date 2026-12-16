@@ -1,6 +1,6 @@
 # BlockSpeedRun Timer
 
-A Fabric mod for **Minecraft 26.4** that times item speedruns for [BlockSpeedRun](https://blockspeedrun.com).
+A Fabric mod for **Minecraft 1.16.1** that times item speedruns for [BlockSpeedRun](https://blockspeedrun.com). This branch is the 1.16.1 version; the one for current Minecraft is on `main`, and both work the same way.
 
 1. On the title screen, click **BlockSpeedRun** (or press **B** in game) and pick any block or item.
 2. Create a new world. The timer waits at 0.000 and starts the moment you first move, look around or press a key in the world.
@@ -49,18 +49,22 @@ All of it comes from the website's read-only API (`/api/v1/items`, `/api/v1/lead
 
 Found a bug, or have an idea for the mod? Tell us in the [BlockSpeedRun Discord](https://discord.gg/mPwPDSJuzE), or [open an issue](https://github.com/eypark930/BlockSpeedRunMod/issues).
 
+## Installing
+
+Put the jar in your `mods` folder, using Fabric Loader 0.14.0 or newer for Minecraft 1.16.1. Nothing else is needed: the parts of Fabric API it uses are inside the jar. It runs on Java 8 and up.
+
 ## Building
 
-Needs only a JDK 21+ to start Gradle: the build downloads Java 25 itself (`gradle/gradle-daemon-jvm.properties`).
+Needs only a JDK 21+ to start Gradle: the build downloads the Java it needs (`gradle/gradle-daemon-jvm.properties`).
 
 ```bash
 ./gradlew build        # build/libs/blockspeedrun-timer-<version>.jar
-./gradlew runClient    # start Minecraft 26.4 with the mod
+./gradlew runClient    # start Minecraft 1.16.1 with the mod
 ```
 
-Install the jar in your `mods` folder along with [Fabric API](https://modrinth.com/mod/fabric-api) for 26.4, using Fabric Loader 0.20.1 or newer.
+### Notes for 1.16.1
 
-### Notes for 26.x
-
-- Item components (names, models) are only bound once a world's data loads, so an `ItemStack` can't be created on the title screen. `ItemComponents` binds the vanilla defaults from `VanillaRegistries` when the picker opens there; joining a world binds the real ones over them.
-- `WorldOpenFlowsMixin` marks the moment a world is created, which is how the mod tells a new world from an old one.
+- The code is compiled for Java 8, which is what the Minecraft launcher runs 1.16.1 on. No `java.net.http`, records, `List.of` and so on.
+- `ItemIds` maps the items renamed since 1.16.1 (grass, grass path, scute, chain) to the ids the website uses.
+- `MinecraftMixin` marks the moment a world is created, which is how the mod tells a new world from an old one.
+- The timer is armed once the server has sent the inventory, the last thing it does on join. By then the world's age is known too, so an old server world isn't mistaken for a new one.

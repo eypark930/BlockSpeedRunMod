@@ -1,20 +1,26 @@
 package com.blockspeedrun.timer.api;
 
 import com.blockspeedrun.timer.BlockSpeedRunClient;
+import com.blockspeedrun.timer.ItemIds;
 import com.blockspeedrun.timer.ModConfig;
 import com.google.gson.Gson;
 
-import java.net.URI;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UnsupportedEncodingException;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.net.URLEncoder;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Reads world records and leaderboards from the BlockSpeedRun website. Read-only: the mod never
@@ -22,23 +28,34 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class BlockSpeedRunApi {
 	private static final Gson GSON = new Gson();
-	private static final Duration CACHE_FOR = Duration.ofMinutes(1);
-	private static final HttpClient HTTP = HttpClient.newBuilder()
-			.connectTimeout(Duration.ofSeconds(8))
-			.followRedirects(HttpClient.Redirect.NORMAL)
-			.version(HttpClient.Version.HTTP_1_1)
-			.build();
+	private static final long CACHE_FOR_MS = 60_000;
+	private static final int CONNECT_TIMEOUT_MS = 8_000;
+	private static final int READ_TIMEOUT_MS = 15_000;
+	private static final int MAX_REDIRECTS = 5;
+	private static final ExecutorService HTTP = Executors.newCachedThreadPool(task -> {
+		Thread thread = new Thread(task, "BlockSpeedRun API");
+		thread.setDaemon(true);
+		return thread;
+	});
 
-	private record Cached<T>(CompletableFuture<T> future, long fetchedAt) {
+	private static final class Cached<T> {
+		final CompletableFuture<T> future;
+		final long fetchedAt;
+
+		Cached(CompletableFuture<T> future, long fetchedAt) {
+			this.future = future;
+			this.fetchedAt = fetchedAt;
+		}
+
 		boolean fresh() {
-			return System.currentTimeMillis() - fetchedAt < CACHE_FOR.toMillis()
+			return System.currentTimeMillis() - fetchedAt < CACHE_FOR_MS
 					&& !future.isCompletedExceptionally();
 		}
 	}
 
 	private static final Map<String, Cached<?>> CACHE = new ConcurrentHashMap<>();
-	/** Site items keyed by in-game id, filled by {@link #items()}. */
-	private static volatile Map<String, ApiModels.Item> itemsById = Map.of();
+	/** Site items keyed by the website's item id, filled by {@link #items()}. */
+	private static volatile Map<String, ApiModels.Item> itemsById = Collections.emptyMap();
 
 	private BlockSpeedRunApi() {
 	}
@@ -59,7 +76,7 @@ public final class BlockSpeedRunApi {
 
 	/** The site's entry for an in-game item, once {@link #items()} has loaded; null otherwise. */
 	public static ApiModels.Item itemFor(String itemId) {
-		return itemsById.get(itemId);
+		return itemsById.get(ItemIds.toSite(itemId));
 	}
 
 	public static boolean itemsLoaded() {
@@ -67,7 +84,7 @@ public final class BlockSpeedRunApi {
 	}
 
 	public static CompletableFuture<ApiModels.Leaderboard> leaderboard(String itemId, String seedType) {
-		return get("/api/v1/leaderboard?limit=100&seed=" + enc(seedType) + "&item=" + enc(itemId), ApiModels.Leaderboard.class);
+		return get("/api/v1/leaderboard?limit=100&seed=" + enc(seedType) + "&item=" + enc(ItemIds.toSite(itemId)), ApiModels.Leaderboard.class);
 	}
 
 	public static CompletableFuture<ApiModels.RecentRuns> recent(String seedType) {
@@ -87,22 +104,16 @@ public final class BlockSpeedRunApi {
 	private static <T> CompletableFuture<T> get(String path, Class<T> type) {
 		String url = ModConfig.get().baseUrl() + path;
 		Cached<?> hit = CACHE.get(url);
-		if (hit != null && hit.fresh()) return (CompletableFuture<T>) hit.future();
+		if (hit != null && hit.fresh()) return (CompletableFuture<T>) hit.future;
 
-		HttpRequest request = HttpRequest.newBuilder(URI.create(url))
-				.timeout(Duration.ofSeconds(15))
-				.header("Accept", "application/json")
-				.header("User-Agent", "BlockSpeedRunTimer/" + BlockSpeedRunClient.VERSION)
-				.GET()
-				.build();
-		CompletableFuture<T> future = HTTP.sendAsync(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
-				.thenApply(response -> {
-					if (response.statusCode() == 404) return null;
-					if (response.statusCode() != 200) {
-						throw new IllegalStateException("HTTP " + response.statusCode() + " from " + url);
-					}
-					return GSON.fromJson(response.body(), type);
-				});
+		CompletableFuture<T> future = CompletableFuture.supplyAsync(() -> {
+			try {
+				String body = fetch(url);
+				return body == null ? null : GSON.fromJson(body, type);
+			} catch (IOException e) {
+				throw new CompletionException(e);
+			}
+		}, HTTP);
 		future.whenComplete((v, e) -> {
 			if (e != null) BlockSpeedRunClient.LOGGER.warn("BlockSpeedRun request failed: {}", url, e);
 		});
@@ -110,7 +121,48 @@ public final class BlockSpeedRunApi {
 		return future;
 	}
 
+	/** The body of the page at the url, or null when the site answers 404. */
+	private static String fetch(String url) throws IOException {
+		URL next = new URL(url);
+		for (int i = 0; i <= MAX_REDIRECTS; i++) {
+			HttpURLConnection connection = (HttpURLConnection) next.openConnection();
+			try {
+				connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
+				connection.setReadTimeout(READ_TIMEOUT_MS);
+				// Followed by hand: Java won't go from http to https by itself.
+				connection.setInstanceFollowRedirects(false);
+				connection.setRequestProperty("Accept", "application/json");
+				connection.setRequestProperty("User-Agent", "BlockSpeedRunTimer/" + BlockSpeedRunClient.VERSION);
+				int status = connection.getResponseCode();
+				if (status == 404) return null;
+				String location = connection.getHeaderField("Location");
+				if (status >= 300 && status < 400 && location != null) {
+					URL target = new URL(next, location);
+					if ("https".equals(next.getProtocol()) && !"https".equals(target.getProtocol())) {
+						throw new IOException("Insecure redirect from " + next + " to " + target);
+					}
+					next = target;
+					continue;
+				}
+				if (status != 200) throw new IOException("HTTP " + status + " from " + url);
+				try (InputStream in = connection.getInputStream()) {
+					ByteArrayOutputStream out = new ByteArrayOutputStream();
+					byte[] buffer = new byte[8192];
+					for (int n; (n = in.read(buffer)) != -1; ) out.write(buffer, 0, n);
+					return new String(out.toByteArray(), StandardCharsets.UTF_8);
+				}
+			} finally {
+				connection.disconnect();
+			}
+		}
+		throw new IOException("Too many redirects from " + url);
+	}
+
 	private static String enc(String s) {
-		return URLEncoder.encode(s == null ? "" : s, StandardCharsets.UTF_8);
+		try {
+			return URLEncoder.encode(s == null ? "" : s, "UTF-8");
+		} catch (UnsupportedEncodingException e) {
+			throw new AssertionError(e);
+		}
 	}
 }
