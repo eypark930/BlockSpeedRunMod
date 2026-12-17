@@ -4,6 +4,8 @@
 	"compatibilityLevel": "JAVA_8",
 	"client": [
 		"ClientPacketListenerMixin",
+		"CreateWorldScreenMixin",
+		"GameRendererMixin",
 		"GuiMixin",
 		"KeyMappingMixin",
 		"MinecraftMixin",

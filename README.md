@@ -3,7 +3,7 @@
 A Fabric mod for **Minecraft 1.16.5** that times item speedruns for [BlockSpeedRun](https://blockspeedrun.com). This branch is the 1.16.5 version; the one for current Minecraft is on `main`, and both work the same way.
 
 1. On the title screen, click **BlockSpeedRun** (or press **B** in game) and pick any block or item.
-2. Create a new world. The timer waits at 0.000 and starts the moment you first move, look around or press a key in the world.
+2. Create a new world. If you left the seed box empty (Random Seed), the timer starts the moment the world appears. If you typed a seed (Set Seed), it waits at 0.000 until you first move, look around or press a key in the world.
 3. The moment the item lands in your inventory (or on your cursor, e.g. straight out of a crafting table), the timer stops, plays a sound and posts your times in chat with a **[Submit on BlockSpeedRun]** link.
 
 The mod never uploads anything. Submitting a run is still up to you, on the website.
@@ -12,7 +12,12 @@ The mod never uploads anything. Submitting a run is still up to you, on the webs
 
 Shown in the top-right corner (it moves below any toasts so they never cover it).
 
-Both clocks start together on your **first input** in the new world: a movement, jump, sneak or sprint key, attacking or using, opening the inventory, dropping or swapping an item, picking a hotbar slot, scrolling the hotbar, or turning the camera. Until then the timer shows 0.000 and *Starts when you move*, however long the world takes to load. Chat, the player list, F3, screenshots and the pause menu don't start it.
+Both clocks start together. When depends on the seed box on the Create New World screen:
+
+- **Empty (Random Seed):** when the world loads, meaning the first frame you see the world after the loading screen. Standing still counts.
+- **Filled in (Set Seed):** on your **first input** in the new world: a movement, jump, sneak or sprint key, attacking or using, opening the inventory, dropping or swapping an item, picking a hotbar slot, scrolling the hotbar, or turning the camera. Until then the timer shows 0.000 and *Starts when you move*. Chat, the player list, F3, screenshots and the pause menu don't start it.
+
+*Re-Create* fills in the old world's seed, so it counts as a Set Seed. The mod can't tell how a server's seed was picked, so on a server both clocks start on your first input. The Random Seed / Set Seed button in the picker only chooses which leaderboard you see and submit to; it doesn't change when the timer starts.
 
 | | Stops counting |
 | --- | --- |
@@ -66,5 +71,6 @@ Needs only a JDK 21+ to start Gradle: the build downloads the Java it needs (`gr
 
 - The code is compiled for Java 8, which is what the Minecraft launcher runs 1.16.5 on. No `java.net.http`, records, `List.of` and so on.
 - `ItemIds` maps the items renamed since 1.16.5 (grass, grass path, scute, chain) to the ids the website uses.
-- `MinecraftMixin` marks the moment a world is created, which is how the mod tells a new world from an old one.
+- `MinecraftMixin` marks the moment a world is created, which is how the mod tells a new world from an old one. `CreateWorldScreenMixin` reads the seed box at that moment, and `GameRendererMixin` notices the first frame without the loading screen.
+- 1.16 reloads its resources on every world change, so the red Mojang screen can still cover the world once it has loaded. A Random Seed run starts when that screen turns see-through, and IGT stays stopped until it is gone, because the game is paused until then.
 - The timer is armed once the server has sent the inventory, the last thing it does on join. By then the world's age is known too, so an old server world isn't mistaken for a new one.
