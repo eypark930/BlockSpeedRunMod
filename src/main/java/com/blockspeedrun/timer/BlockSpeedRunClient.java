@@ -31,6 +31,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.levelgen.WorldOptions;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -63,6 +64,10 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 	private static int ticksSinceJoin;
 	/** System.nanoTime() when "Create New World" was pressed, or 0. Tells a new world from an old one. */
 	private static long worldCreatedAt;
+	/** Whether the seed box was empty when "Create New World" was pressed. */
+	private static boolean seedLeftEmpty;
+	/** System.nanoTime() at the first frame that showed the world after joining, or 0. */
+	private static long worldSeenAt;
 
 	@Override
 	public void onInitializeClient() {
@@ -81,6 +86,7 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 			TIMER.reset();
 			pendingStart = true;
 			inventorySynced = false;
+			worldSeenAt = 0;
 			ticksSinceJoin = 0;
 		});
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
@@ -109,7 +115,7 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 			if (client.screen == null) client.setScreen(new TargetPickerScreen(null));
 		}
 		while (restartKey.consumeClick()) {
-			if (client.player != null) startRun(client, true);
+			if (client.player != null) startRun(client, true, false);
 		}
 
 		Player player = client.player;
@@ -118,12 +124,15 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		if (pendingStart && (inventorySynced || ++ticksSinceJoin > INVENTORY_TIMEOUT_TICKS)) {
 			pendingStart = false;
 			long created = worldCreatedAt;
+			boolean randomSeed = seedLeftEmpty;
 			worldCreatedAt = 0;
+			seedLeftEmpty = false;
 			if (client.hasSingleplayerServer()) {
 				// Singleplayer: only a world created just now counts.
-				if (created != 0 && System.nanoTime() - created < CREATE_TIMEOUT_NANOS) startRun(client, false);
+				if (created != 0 && System.nanoTime() - created < CREATE_TIMEOUT_NANOS) startRun(client, false, randomSeed);
 			} else if (client.level.getGameTime() < NEW_SERVER_WORLD_TICKS) {
-				startRun(client, false);
+				// A server doesn't say how its seed was picked: wait for the first input.
+				startRun(client, false, false);
 			}
 		}
 
@@ -142,15 +151,33 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		}
 	}
 
+	/** Called for each frame that shows the world, without the loading screen. */
+	public static void onWorldFrame() {
+		if (worldSeenAt != 0) return;
+		worldSeenAt = System.nanoTime();
+		startIfWorldSeen();
+	}
+
+	/**
+	 * Starts a random seed run as of the first frame that showed the world. The timer is sometimes
+	 * armed a moment after that frame, so this runs then too.
+	 */
+	private static void startIfWorldSeen() {
+		if (TIMER.state() != SpeedrunTimer.State.READY || !TIMER.startsOnWorldLoad() || worldSeenAt == 0) return;
+		TIMER.start(worldSeenAt);
+		LOGGER.info("Run started by the world load (random seed)");
+	}
+
 	/**
 	 * Called on the player's input in the world (a gameplay key or button, turning the camera,
-	 * scrolling the hotbar): the first one after joining a new world starts the clocks.
+	 * scrolling the hotbar): the first one after joining a new world starts the clocks of a set
+	 * seed run.
 	 */
 	public static void onPlayerInput(String source) {
 		Minecraft client = Minecraft.getInstance();
-		if (TIMER.state() != SpeedrunTimer.State.READY || client.player == null) return;
+		if (TIMER.state() != SpeedrunTimer.State.READY || TIMER.startsOnWorldLoad() || client.player == null) return;
 		if (client.screen != null || client.isPaused()) return;
-		TIMER.start();
+		TIMER.start(System.nanoTime());
 		LOGGER.info("Run started by the first input: {}", source);
 	}
 
@@ -187,11 +214,17 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		worldCreatedAt = System.nanoTime();
 	}
 
+	/** Called with the contents of the seed box when a world is created on the Create New World screen. */
+	public static void onSeedChosen(String seed) {
+		seedLeftEmpty = WorldOptions.parseSeed(seed).isEmpty();
+	}
+
 	/**
 	 * Arms a run for the picked item, unless none is picked or the player already holds it. The
-	 * clocks start on the player's next input.
+	 * clocks start from when the world came into view if {@code onWorldLoad}, else on the player's
+	 * next input.
 	 */
-	public static void startRun(Minecraft client, boolean manual) {
+	public static void startRun(Minecraft client, boolean manual, boolean onWorldLoad) {
 		ModConfig config = ModConfig.get();
 		Item target = config.hasTarget() ? targetItem(config.targetItem) : null;
 		if (target == null) {
@@ -203,7 +236,8 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 			TIMER.reset();
 			return;
 		}
-		TIMER.arm(config.targetItem, config.seedType);
+		TIMER.arm(config.targetItem, config.seedType, onWorldLoad);
+		startIfWorldSeen();
 		BlockSpeedRunApi.items();
 	}
 
