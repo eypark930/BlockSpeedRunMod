@@ -3,7 +3,7 @@
 A Fabric mod for **Minecraft 26.4** that times item speedruns for [BlockSpeedRun](https://blockspeedrun.com).
 
 1. On the title screen, click **BlockSpeedRun** (or press **B** in game) and pick any block or item.
-2. Create a new world. The timer waits at 0.000 and starts the moment you first move, look around or press a key in the world.
+2. Create a new world. If you left the seed box empty (Random Seed), the timer starts the moment the world appears. If you typed a seed (Set Seed), it waits at 0.000 until you first move, look around or press a key in the world.
 3. The moment the item lands in your inventory (or on your cursor, e.g. straight out of a crafting table), the timer stops, plays a sound and posts your times in chat with a **[Submit on BlockSpeedRun]** link.
 
 The mod never uploads anything. Submitting a run is still up to you, on the website.
@@ -12,7 +12,12 @@ The mod never uploads anything. Submitting a run is still up to you, on the webs
 
 Shown in the top-right corner (it moves below any toasts so they never cover it).
 
-Both clocks start together on your **first input** in the new world: a movement, jump, sneak or sprint key, attacking or using, opening the inventory, dropping or swapping an item, picking a hotbar slot, scrolling the hotbar, or turning the camera. Until then the timer shows 0.000 and *Starts when you move*, however long the world takes to load. Chat, the player list, F3, screenshots and the pause menu don't start it.
+Both clocks start together. When depends on the seed box on the Create New World screen:
+
+- **Empty (Random Seed):** when the world loads, meaning the first frame you see the world after the loading screen. Standing still counts.
+- **Filled in (Set Seed):** on your **first input** in the new world: a movement, jump, sneak or sprint key, attacking or using, opening the inventory, dropping or swapping an item, picking a hotbar slot, scrolling the hotbar, or turning the camera. Until then the timer shows 0.000 and *Starts when you move*. Chat, the player list, F3, screenshots and the pause menu don't start it.
+
+*Re-Create* fills in the old world's seed, so it counts as a Set Seed. The mod can't tell how a server's seed was picked, so on a server both clocks start on your first input. The Random Seed / Set Seed button in the picker only chooses which leaderboard you see and submit to; it doesn't change when the timer starts.
 
 | | Stops counting |
 | --- | --- |
@@ -63,4 +68,4 @@ Install the jar in your `mods` folder along with [Fabric API](https://modrinth.c
 ### Notes for 26.x
 
 - Item components (names, models) are only bound once a world's data loads, so an `ItemStack` can't be created on the title screen. `ItemComponents` binds the vanilla defaults from `VanillaRegistries` when the picker opens there; joining a world binds the real ones over them.
-- `WorldOpenFlowsMixin` marks the moment a world is created, which is how the mod tells a new world from an old one.
+- `WorldOpenFlowsMixin` marks the moment a world is created, which is how the mod tells a new world from an old one. `CreateWorldScreenMixin` reads the seed box at that moment, and `GameRendererMixin` notices the first frame without the loading screen.
