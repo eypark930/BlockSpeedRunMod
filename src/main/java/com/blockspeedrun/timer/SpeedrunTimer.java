@@ -3,10 +3,11 @@ package com.blockspeedrun.timer;
 /**
  * The IGT and RTA clocks for one run.
  *
- * <p>Joining a new world arms the timer ({@link State#READY}); both clocks start together on the
- * player's first input in the world ({@link #start()}). RTA is wall-clock time from then until the
- * item is obtained. IGT is the same but stops while the game is paused (singleplayer pause menu, or
- * an unfocused window with pause-on-lost-focus).
+ * <p>Joining a new world arms the timer ({@link State#READY}); both clocks then start together:
+ * when the world comes into view for a random seed, or on the player's first input in the world
+ * for a set seed. RTA is wall-clock time from then until the item is obtained. IGT is the same but
+ * stops while the game is paused (singleplayer pause menu, or an unfocused window with
+ * pause-on-lost-focus).
  */
 public final class SpeedrunTimer {
 	public enum State { IDLE, READY, RUNNING, FINISHED }
@@ -14,6 +15,7 @@ public final class SpeedrunTimer {
 	private State state = State.IDLE;
 	private String targetItem = "";
 	private String seedType = "random";
+	private boolean startsOnWorldLoad;
 
 	private long rtaStart;
 	private long rtaEnd;
@@ -33,24 +35,29 @@ public final class SpeedrunTimer {
 		return seedType;
 	}
 
-	/** Arms a run for the item: the clocks stay at zero until {@link #start()}. */
-	public void arm(String item, String seed) {
+	/** True when the armed run starts as the world comes into view, false when it waits for the first input. */
+	public boolean startsOnWorldLoad() {
+		return startsOnWorldLoad;
+	}
+
+	/** Arms a run for the item: the clocks stay at zero until {@link #start}. */
+	public void arm(String item, String seed, boolean onWorldLoad) {
 		state = State.READY;
 		targetItem = item;
 		seedType = seed;
+		startsOnWorldLoad = onWorldLoad;
 		rtaStart = 0;
 		rtaEnd = 0;
 		igtBanked = 0;
 		igtTicking = false;
 	}
 
-	/** Starts both clocks now, if the timer is armed. */
-	public void start() {
+	/** Starts both clocks as of the given System.nanoTime(), if the timer is armed. */
+	public void start(long at) {
 		if (state != State.READY) return;
-		long now = System.nanoTime();
 		state = State.RUNNING;
-		rtaStart = now;
-		igtResumedAt = now;
+		rtaStart = at;
+		igtResumedAt = at;
 		igtTicking = true;
 	}
 
