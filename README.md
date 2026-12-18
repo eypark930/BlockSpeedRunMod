@@ -4,7 +4,7 @@ A Fabric mod for **Minecraft 1.21.1** that times item speedruns for [BlockSpeedR
 
 1. On the title screen, click **BlockSpeedRun** (or press **B** in game) and pick any block or item.
 2. Create a new world. If you left the seed box empty (Random Seed), the timer starts the moment the world appears. If you typed a seed (Set Seed), it waits at 0.000 until you first move, look around or press a key in the world.
-3. The moment the item lands in your inventory (or on your cursor, e.g. straight out of a crafting table), the timer stops, plays a sound and posts your times in chat with a **[Submit on BlockSpeedRun]** link.
+3. The moment the item lands in your inventory or hotbar, the timer stops, plays a sound and posts your times in chat with a **[Submit on BlockSpeedRun]** link.
 
 The mod never uploads anything. Submitting a run is still up to you, on the website.
 
