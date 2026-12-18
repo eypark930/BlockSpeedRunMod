@@ -249,13 +249,16 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		return item == Items.AIR ? null : item;
 	}
 
-	/** True when the item is anywhere in the inventory, or held on the cursor (e.g. just crafted). */
+	/**
+	 * True when the item is anywhere in the inventory or hotbar. One still on the cursor, e.g. just
+	 * taken out of a crafting result slot, doesn't count until it's put down in a slot.
+	 */
 	private static boolean hasItem(Player player, Item item) {
 		Inventory inventory = player.getInventory();
 		for (int i = 0; i < inventory.getContainerSize(); i++) {
 			if (inventory.getItem(i).getItem() == item) return true;
 		}
-		return player.containerMenu.getCarried().getItem() == item;
+		return false;
 	}
 
 	private static void announceFinish(Minecraft client, Item item) {
