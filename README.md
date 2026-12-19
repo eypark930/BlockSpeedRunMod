@@ -15,7 +15,7 @@ Shown in the top-right corner (it moves below any toasts so they never cover it)
 Both clocks start together. When depends on the seed box on the Create New World screen:
 
 - **Empty (Random Seed):** when the world loads, meaning the first frame you see the world after the loading screen. Standing still counts.
-- **Filled in (Set Seed):** on your **first input** in the new world: a movement, jump, sneak or sprint key, attacking or using, opening the inventory, dropping or swapping an item, picking a hotbar slot, scrolling the hotbar, or turning the camera. Until then the timer shows 0.000 and *Starts when you move*. Chat, the player list, F3, screenshots and the pause menu don't start it.
+- **Filled in (Set Seed):** on your **first input** in the new world: a movement, jump, sneak or sprint key, attacking or using, opening the inventory, dropping or swapping an item, picking a hotbar slot, scrolling the hotbar, or turning the camera. Until then the timer shows 0.000 and *Starts when you move*. Movement you didn't cause, such as falling after spawning in the air or being pushed by a mob, doesn't start it. If you get the item before your first input, the run ends right away at 0.001 IGT and RTA. Chat, the player list, F3, screenshots and the pause menu don't start it.
 
 *Re-Create* fills in the old world's seed, so it counts as a Set Seed. The mod can't tell how a server's seed was picked, so on a server both clocks start on your first input. The Random Seed / Set Seed button in the picker only chooses which leaderboard you see and submit to; it doesn't change when the timer starts.
 
@@ -24,7 +24,7 @@ Both clocks start together. When depends on the seed box on the Create New World
 | **RTA** (real time) | Never, until you get the item |
 | **IGT** (in-game time) | While the game is paused (pause menu, or an unfocused window with pause-on-lost-focus) |
 
-Only a **new** world starts the timer: rejoining an old singleplayer world doesn't. On a server, joining a world younger than 30 seconds starts it. If you already have the item when you join, it doesn't start. Leaving the world mid-run abandons it. A **Restart timer** key (unbound by default, see Controls > Key Binds > BlockSpeedRun) resets the run on the spot; it starts again on your next input.
+Only a **new** world starts the timer: rejoining an old singleplayer world doesn't. On a server, joining a world younger than 30 seconds starts it. If you already have the item when you join, it doesn't start, except in a new Set Seed world, where the run ends at 0.001. Leaving the world mid-run abandons it. A **Restart timer** key (unbound by default, see Controls > Key Binds > BlockSpeedRun) resets the run on the spot; it starts again on your next input.
 
 ## Leaderboards in game
 
