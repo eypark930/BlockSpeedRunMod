@@ -2,12 +2,10 @@ package com.blockspeedrun.timer;
 
 import com.blockspeedrun.timer.api.ApiModels;
 import com.blockspeedrun.timer.api.BlockSpeedRunApi;
-import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.toasts.ToastComponent;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.TranslatableComponent;
+import net.minecraft.client.resources.language.I18n;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
@@ -41,7 +39,7 @@ public final class TimerHud {
 		}
 	}
 
-	public static void render(PoseStack pose) {
+	public static void render() {
 		Minecraft mc = Minecraft.getInstance();
 		ModConfig config = ModConfig.get();
 		if (!config.showHud || mc.player == null || mc.options.hideGui) return;
@@ -54,15 +52,15 @@ public final class TimerHud {
 		if (item == null) return;
 
 		Font font = mc.font;
-		Component title = BlockSpeedRunClient.itemName(item);
+		String title = BlockSpeedRunClient.itemName(item).getString();
 		List<Line> lines = new ArrayList<>();
 		if (idle) {
-			lines.add(new Line("", new TranslatableComponent("blockspeedrun.hud.waiting").getString(), DIM));
+			lines.add(new Line("", I18n.get("blockspeedrun.hud.waiting"), DIM));
 		} else {
 			boolean done = timer.state() == SpeedrunTimer.State.FINISHED;
 			boolean ready = timer.state() == SpeedrunTimer.State.READY;
 			int color = done ? DONE : ready ? DIM : RUNNING;
-			if (ready) lines.add(new Line("", new TranslatableComponent("blockspeedrun.hud.ready").getString(), DIM));
+			if (ready) lines.add(new Line("", I18n.get("blockspeedrun.hud.ready"), DIM));
 			lines.add(new Line("IGT ", TimeFormat.format(timer.igtMillis()), color));
 			lines.add(new Line("RTA ", TimeFormat.format(timer.rtaMillis()), color));
 		}
@@ -81,18 +79,18 @@ public final class TimerHud {
 		// Toasts (recipe unlocked, advancements...) stack in the same corner: sit below them.
 		int top = PAD + toastSlots(mc.getToasts()) * TOAST_HEIGHT;
 
-		Draw.fill(pose, left, top, right, top + height + PAD, 0x90000000);
-		if (timer.state() == SpeedrunTimer.State.FINISHED) Draw.outline(pose, left, top, right - left, height + PAD, DONE);
+		Draw.fill(left, top, right, top + height + PAD, 0x90000000);
+		if (timer.state() == SpeedrunTimer.State.FINISHED) Draw.outline(left, top, right - left, height + PAD, DONE);
 
 		int x = left + PAD;
 		int y = top + PAD / 2;
 		Draw.item(new ItemStack(item), x, y);
-		Draw.text(pose, font, title, x + 18, y + 4, 0xFFFFFFFF, true);
+		Draw.text(font, title, x + 18, y + 4, 0xFFFFFFFF, true);
 		y += 18;
 		for (Line line : lines) {
 			int valueWidth = font.width(line.value);
-			if (!line.label.isEmpty()) Draw.text(pose, font, line.label, x, y, LABEL, true);
-			Draw.text(pose, font, line.value, right - PAD - valueWidth, y, line.color, true);
+			if (!line.label.isEmpty()) Draw.text(font, line.label, x, y, LABEL, true);
+			Draw.text(font, line.value, right - PAD - valueWidth, y, line.color, true);
 			y += font.lineHeight + 2;
 		}
 	}

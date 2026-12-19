@@ -47,7 +47,7 @@ java {
 	withSourcesJar()
 }
 
-// Minecraft 1.16.1 runs on Java 8, so the mod has to as well.
+// Minecraft 1.15.2 runs on Java 8, so the mod has to as well.
 tasks.withType(JavaCompile).configureEach {
 	it.options.release = 8
 	it.options.encoding = "UTF-8"
