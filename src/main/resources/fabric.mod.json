@@ -15,11 +15,11 @@
 	"entrypoints": {
 		"client": ["com.blockspeedrun.timer.BlockSpeedRunClient"]
 	},
-	"mixins": ["blockspeedrun.mixins.json"],
 	"accessWidener": "blockspeedrun.accesswidener",
+	"mixins": ["blockspeedrun.mixins.json"],
 	"depends": {
 		"fabricloader": ">=0.14.0",
-		"minecraft": "1.16.1",
+		"minecraft": "1.12.2",
 		"java": ">=8"
 	}
 }

@@ -1,11 +1,12 @@
 package com.blockspeedrun.timer.mixin;
 
 import com.blockspeedrun.timer.BlockSpeedRunClient;
-import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
-import net.minecraft.client.gui.screens.worldselection.WorldGenSettingsComponent;
-import org.spongepowered.asm.mixin.Final;
+import net.minecraft.client.gui.screen.world.CreateWorldScreen;
+import net.minecraft.client.gui.widget.ButtonWidget;
+import net.minecraft.client.gui.widget.TextFieldWidget;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -16,12 +17,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(CreateWorldScreen.class)
 public abstract class CreateWorldScreenMixin {
-	@Shadow
-	@Final
-	public WorldGenSettingsComponent worldGenSettingsComponent;
+	@Unique
+	private static final int CREATE_BUTTON = 0;
 
-	@Inject(method = "onCreate", at = @At("HEAD"))
-	private void blockspeedrun$onCreate(CallbackInfo ci) {
-		BlockSpeedRunClient.onSeedChosen(worldGenSettingsComponent.seedEdit.getValue());
+	@Shadow
+	private TextFieldWidget seedField;
+
+	@Inject(method = "buttonClicked", at = @At("HEAD"))
+	private void blockspeedrun$onCreate(ButtonWidget button, CallbackInfo ci) {
+		if (button.active && button.id == CREATE_BUTTON) BlockSpeedRunClient.onSeedChosen(seedField.getText());
 	}
 }
