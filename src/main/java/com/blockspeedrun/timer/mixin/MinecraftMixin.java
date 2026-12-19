@@ -2,6 +2,7 @@ package com.blockspeedrun.timer.mixin;
 
 import com.blockspeedrun.timer.BlockSpeedRunClient;
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.level.LevelSettings;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -15,9 +16,10 @@ public abstract class MinecraftMixin {
 	}
 
 	/** Marks the moment a new singleplayer world is created, so only new worlds start the timer. */
-	@Inject(method = "createLevel", at = @At("HEAD"))
-	private void blockspeedrun$onCreateWorld(CallbackInfo ci) {
-		BlockSpeedRunClient.onWorldCreated();
+	@Inject(method = "selectLevel", at = @At("HEAD"))
+	private void blockspeedrun$onSelectWorld(String folder, String name, LevelSettings settings, CallbackInfo ci) {
+		// Opening a world that already exists comes without settings.
+		if (settings != null) BlockSpeedRunClient.onWorldCreated();
 	}
 
 	/** Every way out of a world ends up here: quitting, being disconnected, joining another one. */
