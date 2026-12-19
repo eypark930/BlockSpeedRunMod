@@ -5,12 +5,16 @@ package com.blockspeedrun.timer;
  *
  * <p>Joining a new world arms the timer ({@link State#READY}); both clocks then start together:
  * when the world comes into view for a random seed, or on the player's first input in the world
- * for a set seed. RTA is wall-clock time from then until the item is obtained. IGT is the same but
+ * for a set seed. A set seed run can also end before that input, with the shortest time there is,
+ * {@link #MIN_NANOS}. RTA is wall-clock time from then until the item is obtained. IGT is the same but
  * stops while the game is paused (singleplayer pause menu, or an unfocused window with
  * pause-on-lost-focus).
  */
 public final class SpeedrunTimer {
 	public enum State { IDLE, READY, RUNNING, FINISHED }
+
+	/** The shortest time a run can have: 0.001. */
+	private static final long MIN_NANOS = 1_000_000;
 
 	private State state = State.IDLE;
 	private String targetItem = "";
@@ -74,12 +78,20 @@ public final class SpeedrunTimer {
 		}
 	}
 
+	/** True while obtaining the item ends the run: a set seed run doesn't have to be started first. */
+	public boolean canFinish() {
+		return state == State.RUNNING || (state == State.READY && !startsOnWorldLoad);
+	}
+
+	/** Stops both clocks. A run that wasn't started yet, or only just now, takes {@link #MIN_NANOS}. */
 	public void finish() {
-		if (state != State.RUNNING) return;
+		if (!canFinish()) return;
 		long now = System.nanoTime();
+		start(now);
 		if (igtTicking) igtBanked += now - igtResumedAt;
+		igtBanked = Math.max(igtBanked, MIN_NANOS);
 		igtTicking = false;
-		rtaEnd = now;
+		rtaEnd = Math.max(now, rtaStart + MIN_NANOS);
 		state = State.FINISHED;
 	}
 
