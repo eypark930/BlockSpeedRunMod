@@ -16,7 +16,6 @@ import net.minecraft.core.Registry;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
-import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.TextComponent;
 import net.minecraft.network.chat.TranslatableComponent;
 import net.minecraft.resources.ResourceLocation;
@@ -130,13 +129,17 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 			if (held != null) onPlayerInput("held " + held.getName());
 		}
 
-		if (TIMER.state() != SpeedrunTimer.State.RUNNING) return;
 		TIMER.setPaused(client.isPaused());
+		finishIfObtained(client);
+	}
+
+	/** Ends the run if the player has the item, even if a set seed run is still waiting for the first input. */
+	private static void finishIfObtained(Minecraft client) {
+		if (!TIMER.canFinish()) return;
 		Item target = targetItem(TIMER.targetItem());
-		if (target != null && hasItem(player, target)) {
-			TIMER.finish();
-			announceFinish(client, target);
-		}
+		if (target == null || !hasItem(client.player, target)) return;
+		TIMER.finish();
+		announceFinish(client, target);
 	}
 
 	/** Called for each frame that shows the world, without the loading screen. */
@@ -165,6 +168,9 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		Minecraft client = Minecraft.getInstance();
 		if (TIMER.state() != SpeedrunTimer.State.READY || TIMER.startsOnWorldLoad() || client.player == null) return;
 		if (client.screen != null || client.isPaused()) return;
+		// The item may have arrived since the last tick, before this input.
+		finishIfObtained(client);
+		if (TIMER.state() != SpeedrunTimer.State.READY) return;
 		TIMER.start(System.nanoTime());
 		LOGGER.info("Run started by the first input: {}", source);
 	}
@@ -191,7 +197,7 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 	private static List<KeyMapping> gameplayKeys(Minecraft client) {
 		Options o = client.options;
 		List<KeyMapping> keys = new ArrayList<>(Arrays.asList(o.keyUp, o.keyLeft, o.keyDown, o.keyRight, o.keyJump,
-				o.keyShift, o.keySprint, o.keyInventory, o.keySwapOffhand, o.keyDrop, o.keyUse, o.keyAttack,
+				o.keySneak, o.keySprint, o.keyInventory, o.keySwapHands, o.keyDrop, o.keyUse, o.keyAttack,
 				o.keyPickItem));
 		keys.addAll(Arrays.asList(o.keyHotbarSlots));
 		return keys;
@@ -204,13 +210,23 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 
 	/** Called with the contents of the seed box when a world is created on the Create New World screen. */
 	public static void onSeedChosen(String seed) {
-		seedLeftEmpty = seed.isEmpty();
+		// This version picks a random seed for "0" too.
+		seedLeftEmpty = seed.isEmpty() || isZero(seed);
+	}
+
+	private static boolean isZero(String seed) {
+		try {
+			return Long.parseLong(seed) == 0;
+		} catch (NumberFormatException e) {
+			return false;
+		}
 	}
 
 	/**
 	 * Arms a run for the picked item, unless none is picked or the player already holds it. The
 	 * clocks start from when the world came into view if {@code onWorldLoad}, else on the player's
-	 * next input.
+	 * next input. In a new set seed world an item the player already holds was picked up while the
+	 * world loaded, so that run is armed too, and ends at once.
 	 */
 	public static void startRun(Minecraft client, boolean manual, boolean onWorldLoad) {
 		ModConfig config = ModConfig.get();
@@ -219,7 +235,8 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 			if (manual) chat(client, prefix().append(new TranslatableComponent("blockspeedrun.chat.no_target")));
 			return;
 		}
-		if (client.player != null && hasItem(client.player, target)) {
+		boolean newSetSeedWorld = !manual && !onWorldLoad && client.hasSingleplayerServer();
+		if (!newSetSeedWorld && client.player != null && hasItem(client.player, target)) {
 			chat(client, prefix().append(new TranslatableComponent("blockspeedrun.chat.already_have", itemName(target))));
 			TIMER.reset();
 			return;
@@ -253,7 +270,7 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		long rta = TIMER.rtaMillis();
 		client.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1.0F));
 
-		MutableComponent msg = prefix().append(new TranslatableComponent("blockspeedrun.chat.finished",
+		Component msg = prefix().append(new TranslatableComponent("blockspeedrun.chat.finished",
 				itemName(item).copy().withStyle(ChatFormatting.WHITE),
 				new TextComponent(TimeFormat.format(igt)).withStyle(ChatFormatting.GREEN),
 				new TextComponent(TimeFormat.format(rta)).withStyle(ChatFormatting.AQUA)));
@@ -267,14 +284,14 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 			}
 			String url = BlockSpeedRunApi.submitUrl(site.id, TIMER.seedType());
 			msg.append(new TextComponent(" ")).append(new TranslatableComponent("blockspeedrun.chat.submit")
-					.withStyle(s -> s.withColor(ChatFormatting.YELLOW).applyFormat(ChatFormatting.UNDERLINE)
-							.withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, url))
-							.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, new TextComponent(url)))));
+					.withStyle(s -> s.setColor(ChatFormatting.YELLOW).setUnderlined(true)
+							.setClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, url))
+							.setHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, new TextComponent(url)))));
 		}
 		msg.append(new TextComponent(" ")).append(new TranslatableComponent("blockspeedrun.chat.discord")
-				.withStyle(s -> s.withColor(ChatFormatting.BLUE).applyFormat(ChatFormatting.UNDERLINE)
-						.withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, DISCORD_URL))
-						.withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, new TextComponent(DISCORD_URL)))));
+				.withStyle(s -> s.setColor(ChatFormatting.BLUE).setUnderlined(true)
+						.setClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, DISCORD_URL))
+						.setHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, new TextComponent(DISCORD_URL)))));
 		chat(client, msg);
 	}
 
@@ -286,7 +303,7 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		client.gui.getChat().addMessage(message);
 	}
 
-	public static MutableComponent prefix() {
+	public static Component prefix() {
 		return new TextComponent("[BlockSpeedRun] ").withStyle(ChatFormatting.GOLD);
 	}
 }
