@@ -1,5 +1,6 @@
 plugins {
 	id 'net.fabricmc.fabric-loom-remap' version "${loom_version}"
+	id 'legacy-looming' version "${legacy_looming_version}"
 }
 
 version = project.mod_version
@@ -21,14 +22,17 @@ loom {
 
 dependencies {
 	minecraft "com.mojang:minecraft:${project.minecraft_version}"
-	mappings loom.officialMojangMappings()
+	mappings legacy.yarn(project.minecraft_version, project.yarn_build)
 	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
 
 	compileOnly "com.google.code.findbugs:jsr305:3.0.2" // @Nullable
 
-	// The few parts of Fabric API the mod needs, packed inside the jar: no separate download.
-	["fabric-api-base", "fabric-resource-loader-v0", "fabric-key-binding-api-v1"].each {
-		def module = fabricApi.module(it, project.fabric_api_version)
+	// The few parts of Legacy Fabric API the mod needs, packed inside the jar: no separate download.
+	["legacy-fabric-api-base", "legacy-fabric-api-base-common",
+			"legacy-fabric-keybindings-api-v1", "legacy-fabric-keybindings-api-v1-common",
+			"legacy-fabric-resource-loader-v1", "legacy-fabric-resource-loader-v1-common",
+			"legacy-fabric-logger-api-v1"].each {
+		def module = legacy.apiModule(it, project.legacy_fabric_api_version)
 		modImplementation(module)
 		include(module)
 	}
@@ -47,7 +51,7 @@ java {
 	withSourcesJar()
 }
 
-// Minecraft 1.16.1 runs on Java 8, so the mod has to as well.
+// Minecraft 1.8.9 runs on Java 8, so the mod has to as well.
 tasks.withType(JavaCompile).configureEach {
 	it.options.release = 8
 	it.options.encoding = "UTF-8"
