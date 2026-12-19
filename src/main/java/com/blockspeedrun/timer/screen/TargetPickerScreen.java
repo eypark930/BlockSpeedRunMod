@@ -2,34 +2,31 @@ package com.blockspeedrun.timer.screen;
 
 import com.blockspeedrun.timer.BlockSpeedRunClient;
 import com.blockspeedrun.timer.Draw;
+import com.blockspeedrun.timer.Game;
 import com.blockspeedrun.timer.ItemIds;
 import com.blockspeedrun.timer.ModConfig;
 import com.blockspeedrun.timer.TimeFormat;
 import com.blockspeedrun.timer.api.ApiModels;
 import com.blockspeedrun.timer.api.BlockSpeedRunApi;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.PoseStack;
-import net.minecraft.Util;
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.screens.ConfirmLinkScreen;
-import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.core.Registry;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.TextColor;
-import net.minecraft.network.chat.TextComponent;
-import net.minecraft.network.chat.TranslatableComponent;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.screen.ConfirmChatLinkScreen;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.widget.ButtonWidget;
+import net.minecraft.client.gui.widget.IdentifiableBooleanConsumer;
+import net.minecraft.client.gui.widget.TextFieldWidget;
+import net.minecraft.client.resource.language.I18n;
+import net.minecraft.item.ItemStack;
+import org.lwjgl.input.Keyboard;
+import org.lwjgl.input.Mouse;
 
+import java.awt.Desktop;
+import java.io.IOException;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
-
-import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
 
@@ -38,7 +35,7 @@ import javax.annotation.Nullable;
  * side shows the selected item's world record and leaderboard from BlockSpeedRun, or the newest
  * runs submitted to the site.
  */
-public class TargetPickerScreen extends Screen {
+public class TargetPickerScreen extends Screen implements IdentifiableBooleanConsumer {
 	private static final int CELL = 20;
 	private static final int ROW = 12;
 	private static final long DOUBLE_CLICK_MS = 250;
@@ -52,32 +49,35 @@ public class TargetPickerScreen extends Screen {
 	private static final int RED = 0xFFFF5555;
 	private static final int PANEL = 0xA0000000;
 
+	// Button ids.
+	private static final int FILTER = 0, SEED = 1, VIEW = 2, RACE = 3, CLEAR = 4, WEBSITE = 5, DISCORD = 6, DONE = 7;
+
 	private enum Filter { ALL, ON_SITE, HAS_WR }
 
 	private enum View { LEADERBOARD, NEWEST, SITE_RECENT }
 
 	@Nullable
 	private final Screen parent;
-	private final List<Item> allItems = new ArrayList<>();
-	private List<Item> shown = Collections.emptyList();
+	private final List<ItemStack> allItems = new ArrayList<>();
+	private List<ItemStack> shown = Collections.emptyList();
 
-	private EditBox search;
-	private Button filterButton;
-	private Button seedButton;
-	private Button viewButton;
-	private Button raceButton;
-	private Button websiteButton;
+	private TextFieldWidget search;
+	private ButtonWidget filterButton;
+	private ButtonWidget seedButton;
+	private ButtonWidget viewButton;
+	private ButtonWidget raceButton;
+	private int searchX, searchY;
 
 	private Filter filter = Filter.ALL;
 	private View view = View.LEADERBOARD;
 	private String seedType;
 	@Nullable
-	private Item selected;
+	private ItemStack selected;
 	private int gridScroll;
 	private int listScroll;
 	/** The last item clicked and when, to tell a double-click. */
 	@Nullable
-	private Item lastClicked;
+	private ItemStack lastClicked;
 	private long lastClickedAt;
 
 	@Nullable
@@ -87,27 +87,28 @@ public class TargetPickerScreen extends Screen {
 	private volatile boolean loading;
 	private volatile boolean failed;
 	private String requestKey = "";
+	@Nullable
+	private String linkToOpen;
 
 	// Layout, computed in init().
 	private int gridX, gridY, gridW, gridH, cols;
 	private int panelX, panelY, panelW, panelH, listY;
 
 	public TargetPickerScreen(@Nullable Screen parent) {
-		super(new TranslatableComponent("blockspeedrun.picker.title"));
 		this.parent = parent;
 		ModConfig config = ModConfig.get();
 		this.seedType = "set".equals(config.seedType) ? "set" : "random";
 		this.selected = config.hasTarget() ? BlockSpeedRunClient.targetItem(config.targetItem) : null;
-		for (Item item : Registry.ITEM) {
-			if (item != Items.AIR) allItems.add(item);
-		}
+		allItems.addAll(ItemIds.all());
 		BlockSpeedRunApi.items().whenComplete((list, error) -> {
-			if (minecraft != null) minecraft.execute(this::refilter);
+			if (client != null) Game.runOnMainThread(client, this::refilter);
 		});
 	}
 
 	@Override
-	protected void init() {
+	public void init() {
+		Keyboard.enableRepeatEvents(true);
+		buttons.clear();
 		int margin = 8;
 		int half = width / 2;
 		gridX = margin;
@@ -117,21 +118,15 @@ public class TargetPickerScreen extends Screen {
 		int top = 22;
 		int bottom = height - 30;
 
-		String previous = search == null ? "" : search.getValue();
-		search = new EditBox(font, gridX, top, gridW - 74, 18, new TranslatableComponent("blockspeedrun.picker.search"));
+		String previous = search == null ? "" : search.getText();
+		// The box draws its border outside its own bounds.
+		searchX = gridX + 1;
+		searchY = top + 1;
+		search = Game.textField(textRenderer, searchX, searchY, gridW - 76, 16);
 		search.setMaxLength(64);
-		search.setValue(previous);
-		search.setResponder(text -> {
-			gridScroll = 0;
-			refilter();
-		});
-		addButton(search);
-		filterButton = addButton(new Button(gridX + gridW - 70, top - 1, 70, 20, filterLabel(), b -> {
-			filter = Filter.values()[(filter.ordinal() + 1) % Filter.values().length];
-			b.setMessage(filterLabel());
-			gridScroll = 0;
-			refilter();
-		}));
+		search.setText(previous);
+		search.setFocused(true);
+		filterButton = button(FILTER, gridX + gridW - 70, top - 1, 70, filterLabel());
 
 		gridY = top + 24;
 		gridH = bottom - gridY - 4;
@@ -140,48 +135,85 @@ public class TargetPickerScreen extends Screen {
 		panelY = top - 1;
 		panelH = bottom - panelY - 4;
 		listY = panelY + 66;
-		seedButton = addButton(new Button(panelX + 4, panelY + 42, (panelW - 12) / 2, 20, seedLabel(), b -> {
-			seedType = "random".equals(seedType) ? "set" : "random";
-			b.setMessage(seedLabel());
-			listScroll = 0;
-			refilter();
-			reload();
-		}));
-		viewButton = addButton(new Button(panelX + 8 + (panelW - 12) / 2, panelY + 42, (panelW - 12) / 2, 20, viewLabel(), b -> {
-			view = view == View.LEADERBOARD ? View.NEWEST : view == View.NEWEST ? View.SITE_RECENT : View.LEADERBOARD;
-			b.setMessage(viewLabel());
-			listScroll = 0;
-			reload();
-		}));
+		seedButton = button(SEED, panelX + 4, panelY + 42, (panelW - 12) / 2, seedLabel());
+		viewButton = button(VIEW, panelX + 8 + (panelW - 12) / 2, panelY + 42, (panelW - 12) / 2, viewLabel());
 
-		int buttons = 5;
-		int bw = Math.min(120, (width - margin * 2 - (buttons - 1) * 4) / buttons);
-		int bx = (width - (bw * buttons + (buttons - 1) * 4)) / 2;
+		int count = 5;
+		int bw = Math.min(120, (width - margin * 2 - (count - 1) * 4) / count);
+		int bx = (width - (bw * count + (count - 1) * 4)) / 2;
 		int by = height - 26;
-		raceButton = addButton(new Button(bx, by, bw, 20, new TranslatableComponent("blockspeedrun.picker.race"), b -> setTarget()));
-		addButton(new Button(bx + (bw + 4), by, bw, 20, new TranslatableComponent("blockspeedrun.picker.clear"), b -> clearTarget()));
-		websiteButton = addButton(new Button(bx + (bw + 4) * 2, by, bw, 20, new TranslatableComponent("blockspeedrun.picker.website"), b -> openWebsite()));
-		addButton(new Button(bx + (bw + 4) * 3, by, bw, 20, new TranslatableComponent("blockspeedrun.picker.discord"), b -> openUrl(BlockSpeedRunClient.DISCORD_URL)));
-		addButton(new Button(bx + (bw + 4) * 4, by, bw, 20, new TranslatableComponent("gui.done"), b -> onClose()));
+		raceButton = button(RACE, bx, by, bw, I18n.translate("blockspeedrun.picker.race"));
+		button(CLEAR, bx + (bw + 4), by, bw, I18n.translate("blockspeedrun.picker.clear"));
+		button(WEBSITE, bx + (bw + 4) * 2, by, bw, I18n.translate("blockspeedrun.picker.website"));
+		button(DISCORD, bx + (bw + 4) * 3, by, bw, I18n.translate("blockspeedrun.picker.discord"));
+		button(DONE, bx + (bw + 4) * 4, by, bw, I18n.translate("gui.done"));
 
 		refilter();
 		reload();
-		setInitialFocus(search);
+	}
+
+	@SuppressWarnings("unchecked") // 1.7.10 has a plain List here.
+	private ButtonWidget button(int id, int x, int y, int w, String label) {
+		ButtonWidget button = new ButtonWidget(id, x, y, w, 20, label);
+		buttons.add(button);
+		return button;
+	}
+
+	@Override
+	protected void buttonClicked(ButtonWidget button) {
+		switch (button.id) {
+			case FILTER:
+				filter = Filter.values()[(filter.ordinal() + 1) % Filter.values().length];
+				filterButton.message = filterLabel();
+				gridScroll = 0;
+				refilter();
+				break;
+			case SEED:
+				seedType = "random".equals(seedType) ? "set" : "random";
+				seedButton.message = seedLabel();
+				listScroll = 0;
+				refilter();
+				reload();
+				break;
+			case VIEW:
+				view = view == View.LEADERBOARD ? View.NEWEST : view == View.NEWEST ? View.SITE_RECENT : View.LEADERBOARD;
+				viewButton.message = viewLabel();
+				listScroll = 0;
+				reload();
+				break;
+			case RACE:
+				setTarget();
+				break;
+			case CLEAR:
+				clearTarget();
+				break;
+			case WEBSITE:
+				openWebsite();
+				break;
+			case DISCORD:
+				openUrl(BlockSpeedRunClient.DISCORD_URL);
+				break;
+			case DONE:
+				close();
+				break;
+			default:
+				break;
+		}
 	}
 
 	// ---------- Data ----------
 
 	private void refilter() {
-		String q = search == null ? "" : search.getValue().trim().toLowerCase(Locale.ROOT);
-		List<Item> out = new ArrayList<>();
-		for (Item item : allItems) {
-			String id = Registry.ITEM.getKey(item).toString();
+		String q = search == null ? "" : search.getText().trim().toLowerCase(Locale.ROOT);
+		List<ItemStack> out = new ArrayList<>();
+		for (ItemStack item : allItems) {
+			String id = ItemIds.of(item);
 			if (filter != Filter.ALL) {
 				ApiModels.Item site = BlockSpeedRunApi.itemFor(id);
 				if (site == null) continue;
 				if (filter == Filter.HAS_WR && (site.records == null || site.records.forSeed(seedType) == null)) continue;
 			}
-			if (!q.isEmpty() && !id.contains(q) && !BlockSpeedRunClient.itemName(item).getString().toLowerCase(Locale.ROOT).contains(q)) continue;
+			if (!q.isEmpty() && !id.contains(q) && !BlockSpeedRunClient.itemName(item).toLowerCase(Locale.ROOT).contains(q)) continue;
 			out.add(item);
 		}
 		shown = out;
@@ -230,17 +262,17 @@ public class TargetPickerScreen extends Screen {
 		return runs == null ? Collections.emptyList() : runs;
 	}
 
-	private static String itemId(Item item) {
-		return Registry.ITEM.getKey(item).toString();
+	private static String itemId(ItemStack item) {
+		return ItemIds.of(item);
 	}
 
 	// ---------- Actions ----------
 
-	private void select(Item item) {
+	private void select(ItemStack item) {
 		selected = item;
 		if (view == View.SITE_RECENT) {
 			view = View.LEADERBOARD;
-			viewButton.setMessage(viewLabel());
+			viewButton.message = viewLabel();
 		}
 		listScroll = 0;
 		reload();
@@ -268,17 +300,33 @@ public class TargetPickerScreen extends Screen {
 	}
 
 	private void openUrl(String url) {
-		minecraft.setScreen(new ConfirmLinkScreen(open -> {
-			if (open) Util.getPlatform().openUri(url);
-			minecraft.setScreen(this);
-		}, url, true));
+		linkToOpen = url;
+		client.setScreen(new ConfirmChatLinkScreen(this, url, 0, true));
+	}
+
+	/** The answer to "Are you sure you want to open this link?". */
+	@Override
+	public void confirmResult(boolean open, int id) {
+		if (open && linkToOpen != null) {
+			try {
+				Desktop.getDesktop().browse(URI.create(linkToOpen));
+			} catch (IOException | RuntimeException e) {
+				BlockSpeedRunClient.LOGGER.warn("Could not open " + linkToOpen, e);
+			}
+		}
+		linkToOpen = null;
+		client.setScreen(this);
+	}
+
+	private void close() {
+		ModConfig.get().seedType = seedType;
+		ModConfig.save();
+		client.setScreen(parent);
 	}
 
 	@Override
-	public void onClose() {
-		ModConfig.get().seedType = seedType;
-		ModConfig.save();
-		minecraft.setScreen(parent);
+	public void removed() {
+		Keyboard.enableRepeatEvents(false);
 	}
 
 	// ---------- Input ----------
@@ -289,22 +337,34 @@ public class TargetPickerScreen extends Screen {
 	}
 
 	@Override
-	public boolean mouseClicked(double mx, double my, int button) {
-		boolean typing = search.isFocused();
-		if (super.mouseClicked(mx, my, button)) return true;
-		// Clicking outside the search box would stop you typing in it; keep it ready.
-		search.setFocus(typing);
-		if (button != GLFW.GLFW_MOUSE_BUTTON_LEFT) return false;
+	protected void keyPressed(char character, int key) {
+		if (key == Keyboard.KEY_ESCAPE) {
+			close();
+		} else if (search.keyPressed(character, key)) {
+			gridScroll = 0;
+			refilter();
+		}
+	}
 
-		Item item = itemAt(mx, my);
+	@Override
+	protected void mouseClicked(int mx, int my, int button) {
+		super.mouseClicked(mx, my, button);
+		// The click may have opened another screen.
+		if (client.currentScreen != this) return;
+		Game.clickTextField(search, mx, my, button);
+		// Clicking outside the search box would stop you typing in it; keep it ready.
+		search.setFocused(true);
+		if (button != 0) return;
+
+		ItemStack item = itemAt(mx, my);
 		if (item != null) {
-			long now = Util.getMillis();
+			long now = MinecraftClient.getTime();
 			boolean doubleClick = item == lastClicked && now - lastClickedAt < DOUBLE_CLICK_MS;
 			lastClicked = item;
 			lastClickedAt = now;
 			select(item);
 			if (doubleClick) setTarget();
-			return true;
+			return;
 		}
 
 		int row = rowAt(mx, my);
@@ -312,31 +372,30 @@ public class TargetPickerScreen extends Screen {
 		if (row >= 0 && row < rows.size()) {
 			ApiModels.Run run = rows.get(row);
 			if (view == View.SITE_RECENT && run.item != null && run.item.itemId != null) {
-				Item picked = BlockSpeedRunClient.targetItem(run.item.itemId);
+				ItemStack picked = BlockSpeedRunClient.targetItem(run.item.itemId);
 				if (picked != null) select(picked);
 			} else if (run.url != null) {
 				openUrl(run.url);
 			}
-			return true;
 		}
-		return false;
 	}
 
 	@Override
-	public boolean mouseScrolled(double x, double y, double scroll) {
+	public void handleMouse() {
+		super.handleMouse();
+		int scroll = Integer.signum(Mouse.getEventDWheel());
+		if (scroll == 0) return;
+		int x = Mouse.getEventX() * width / client.width;
+		int y = height - Mouse.getEventY() * height / client.height - 1;
 		if (x >= gridX && x < gridX + gridW && y >= gridY && y < gridY + gridH) {
-			gridScroll = clamp(gridScroll - (int) Math.signum(scroll), 0, maxGridScroll());
-			return true;
+			gridScroll = clamp(gridScroll - scroll, 0, maxGridScroll());
+		} else if (x >= panelX && x < panelX + panelW && y >= listY && y < panelY + panelH) {
+			listScroll = clamp(listScroll - scroll * 3, 0, maxListScroll());
 		}
-		if (x >= panelX && x < panelX + panelW && y >= listY && y < panelY + panelH) {
-			listScroll = clamp(listScroll - (int) Math.signum(scroll) * 3, 0, maxListScroll());
-			return true;
-		}
-		return super.mouseScrolled(x, y, scroll);
 	}
 
 	@Nullable
-	private Item itemAt(double mx, double my) {
+	private ItemStack itemAt(double mx, double my) {
 		if (mx < gridX || mx >= gridX + cols * CELL || my < gridY || my >= gridY + gridH) return null;
 		int col = (int) (mx - gridX) / CELL;
 		int row = (int) (my - gridY) / CELL + gridScroll;
@@ -374,88 +433,91 @@ public class TargetPickerScreen extends Screen {
 	// ---------- Drawing ----------
 
 	@Override
-	public void render(PoseStack pose, int mx, int my, float tickDelta) {
-		renderBackground(pose);
+	public void render(int mx, int my, float tickDelta) {
+		renderBackground();
 		ModConfig config = ModConfig.get();
 		raceButton.active = selected != null;
-		websiteButton.active = true;
 
-		Draw.centeredText(pose, font, title, width / 2, 7, WHITE);
-		Item hovered = drawGrid(pose, config, mx, my);
-		drawPanel(pose, config, mx, my);
-		super.render(pose, mx, my, tickDelta);
-		if (search.getValue().isEmpty() && !search.isFocused()) {
-			Draw.text(pose, font, search.getMessage(), search.x + 4, search.y + 5, DARK, true);
+		Draw.centeredText(textRenderer, I18n.translate("blockspeedrun.picker.title"), width / 2, 7, WHITE);
+		ItemStack hovered = drawGrid(config, mx, my);
+		drawPanel(config, mx, my);
+		super.render(mx, my, tickDelta);
+		search.render();
+		if (search.getText().isEmpty()) {
+			Draw.text(textRenderer, I18n.translate("blockspeedrun.picker.search"), searchX + 8, searchY + 4, DARK, true);
 		}
-		if (hovered != null) renderTooltip(pose, new ItemStack(hovered), mx, my);
+		if (hovered != null) {
+			renderTooltip(hovered, mx, my);
+			Game.endTooltip();
+		}
 	}
 
 	/** Draws the item grid and returns the item under the mouse, if any. */
 	@Nullable
-	private Item drawGrid(PoseStack pose, ModConfig config, int mx, int my) {
-		Draw.fill(pose, gridX - 2, gridY - 2, gridX + gridW + 2, gridY + gridH + 2, PANEL);
-		String target = config.hasTarget() ? ItemIds.toGame(config.targetItem) : "";
-		Item hovered = null;
+	private ItemStack drawGrid(ModConfig config, int mx, int my) {
+		Draw.fill(gridX - 2, gridY - 2, gridX + gridW + 2, gridY + gridH + 2, PANEL);
+		String target = config.hasTarget() ? config.targetItem : "";
+		ItemStack hovered = null;
 		int first = gridScroll * cols;
 		int count = visibleGridRows() * cols;
 		for (int i = 0; i < count && first + i < shown.size(); i++) {
-			Item item = shown.get(first + i);
+			ItemStack item = shown.get(first + i);
 			int x = gridX + (i % cols) * CELL;
 			int y = gridY + (i / cols) * CELL;
 			String id = itemId(item);
 			boolean isTarget = id.equals(target);
-			if (item == selected) Draw.fill(pose, x, y, x + CELL, y + CELL, 0x60FFFFFF);
-			if (isTarget) Draw.outline(pose, x, y, CELL, CELL, GOLD);
-			Draw.item(new ItemStack(item), x + 2, y + 2);
+			if (item == selected) Draw.fill(x, y, x + CELL, y + CELL, 0x60FFFFFF);
+			if (isTarget) Draw.outline(x, y, CELL, CELL, GOLD);
+			Game.drawItem(item, x + 2, y + 2);
 			ApiModels.Item site = BlockSpeedRunApi.itemFor(id);
 			if (site != null && site.records != null && site.records.forSeed(seedType) != null) {
-				Draw.fillOverItems(pose, x + CELL - 4, y + 1, x + CELL - 1, y + 4, GOLD);
+				Game.fillOverItems(x + CELL - 4, y + 1, x + CELL - 1, y + 4, GOLD);
 			}
 			if (mx >= x && mx < x + CELL && my >= y && my < y + CELL) {
-				Draw.fillOverItems(pose, x, y, x + CELL, y + CELL, 0x40FFFFFF);
+				Game.fillOverItems(x, y, x + CELL, y + CELL, 0x40FFFFFF);
 				hovered = item;
 			}
 		}
 		if (shown.isEmpty()) {
-			Draw.centeredText(pose, font, new TranslatableComponent("blockspeedrun.picker.no_items"), gridX + gridW / 2, gridY + 20, GRAY);
+			Draw.centeredText(textRenderer, I18n.translate("blockspeedrun.picker.no_items"), gridX + gridW / 2, gridY + 20, GRAY);
 		}
 		int maxScroll = maxGridScroll();
 		if (maxScroll > 0) {
 			int barH = Math.max(10, gridH * visibleGridRows() / (visibleGridRows() + maxScroll));
 			int barY = gridY + (gridH - barH) * gridScroll / maxScroll;
-			Draw.fill(pose, gridX + gridW, barY, gridX + gridW + 2, barY + barH, 0xFF888888);
+			Draw.fill(gridX + gridW, barY, gridX + gridW + 2, barY + barH, 0xFF888888);
 		}
 		return hovered;
 	}
 
-	private void drawPanel(PoseStack pose, ModConfig config, int mx, int my) {
+	private void drawPanel(ModConfig config, int mx, int my) {
 		int x0 = panelX;
 		int x1 = panelX + panelW;
-		Draw.fill(pose, x0, panelY, x1, panelY + panelH, PANEL);
+		Draw.fill(x0, panelY, x1, panelY + panelH, PANEL);
 
 		if (view == View.SITE_RECENT) {
-			Draw.text(pose, font, new TranslatableComponent("blockspeedrun.picker.site_recent"), x0 + 6, panelY + 8, GOLD, true);
-			Draw.text(pose, font, new TranslatableComponent("blockspeedrun.picker.site_recent_hint"), x0 + 6, panelY + 22, GRAY, false);
+			Draw.text(textRenderer, I18n.translate("blockspeedrun.picker.site_recent"), x0 + 6, panelY + 8, GOLD, true);
+			Draw.text(textRenderer, I18n.translate("blockspeedrun.picker.site_recent_hint"), x0 + 6, panelY + 22, GRAY, false);
 		} else if (selected == null) {
-			Draw.wrappedText(pose, font, new TranslatableComponent("blockspeedrun.picker.pick_hint"), x0 + 6, panelY + 8, panelW - 12, GRAY);
+			Draw.wrappedText(textRenderer, I18n.translate("blockspeedrun.picker.pick_hint"), x0 + 6, panelY + 8, panelW - 12, GRAY);
 		} else {
-			drawHeader(pose, config, x0, x1);
+			drawHeader(config, x0, x1);
 		}
 
 		// Column headings and rows.
 		boolean recentView = view != View.LEADERBOARD;
 		int headY = listY;
-		Draw.text(pose, font, recentView ? "" : "#", x0 + 6, headY, DARK, false);
-		Draw.text(pose, font, new TranslatableComponent(view == View.SITE_RECENT ? "blockspeedrun.picker.col_item" : "blockspeedrun.picker.col_player"), x0 + NAME_X, headY, DARK, false);
-		Component timeHead = new TranslatableComponent("blockspeedrun.picker.col_time");
-		Draw.text(pose, font, timeHead, x1 - 6 - font.width(timeHead), headY, DARK, false);
-		hLine(pose, x0 + 4, x1 - 5, headY + ROW - 2, 0x40FFFFFF);
+		Draw.text(textRenderer, recentView ? "" : "#", x0 + 6, headY, DARK, false);
+		Draw.text(textRenderer, I18n.translate(view == View.SITE_RECENT ? "blockspeedrun.picker.col_item" : "blockspeedrun.picker.col_player"), x0 + NAME_X, headY, DARK, false);
+		String timeHead = I18n.translate("blockspeedrun.picker.col_time");
+		Draw.text(textRenderer, timeHead, x1 - 6 - textRenderer.getStringWidth(timeHead), headY, DARK, false);
+		Draw.fill(x0 + 4, headY + ROW - 2, x1 - 4, headY + ROW - 1, 0x40FFFFFF);
 
 		int listTop = listY + ROW + 2;
 		List<ApiModels.Run> rows = rows();
 		if (rows.isEmpty()) {
-			Component msg = status();
-			if (msg != null) Draw.wrappedText(pose, font, msg, x0 + 6, listTop + 4, panelW - 12, failed ? RED : GRAY);
+			String msg = status();
+			if (msg != null) Draw.wrappedText(textRenderer, msg, x0 + 6, listTop + 4, panelW - 12, failed ? RED : GRAY);
 			return;
 		}
 
@@ -465,89 +527,83 @@ public class TargetPickerScreen extends Screen {
 			ApiModels.Run run = rows.get(listScroll + i);
 			int y = listTop + i * ROW;
 			boolean hover = mx >= x0 && mx < x1 && my >= y && my < y + ROW;
-			if (hover) Draw.fill(pose, x0 + 2, y - 2, x1 - 2, y + ROW - 2, 0x30FFFFFF);
-			drawRow(pose, run, x0, x1, y);
+			if (hover) Draw.fill(x0 + 2, y - 2, x1 - 2, y + ROW - 2, 0x30FFFFFF);
+			drawRow(run, x0, x1, y);
 		}
 	}
 
-	private void drawHeader(PoseStack pose, ModConfig config, int x0, int x1) {
-		Item item = selected;
+	private void drawHeader(ModConfig config, int x0, int x1) {
+		ItemStack item = selected;
 		if (item == null) return;
 		int top = panelY + 6;
 
 		// Big icon in a box, like a hotbar slot.
-		Draw.outline(pose, x0 + 5, top - 1, 34, 34, 0xFF555555);
-		RenderSystem.pushMatrix();
-		RenderSystem.translatef(x0 + 6, top, 0);
-		RenderSystem.scalef(2f, 2f, 2f);
-		Draw.item(new ItemStack(item), 0, 0);
-		RenderSystem.popMatrix();
+		Draw.outline(x0 + 5, top - 1, 34, 34, 0xFF555555);
+		Game.beginScaled(x0 + 6, top, 2.0F);
+		Game.drawItem(item, 0, 0);
+		Game.endScaled();
 
-		Component name = BlockSpeedRunClient.itemName(item);
-		Draw.text(pose, font, name, x0 + 44, top + 4, WHITE, true);
+		String name = BlockSpeedRunClient.itemName(item);
+		Draw.text(textRenderer, name, x0 + 44, top + 4, WHITE, true);
 		String id = itemId(item);
-		boolean isTarget = id.equals(ItemIds.toGame(config.targetItem));
+		boolean isTarget = id.equals(config.targetItem);
 		// World record, top right.
 		ApiModels.Leaderboard b = board;
 		ApiModels.Run wr = b == null ? null : b.worldRecord;
-		Component by = wr == null ? TextComponent.EMPTY : new TranslatableComponent("blockspeedrun.picker.by", wr.player);
-		int subMax = x1 - 6 - (wr == null ? 0 : font.width(by) + 6) - (x0 + 44);
-		Component sub = isTarget
-				? new TranslatableComponent("blockspeedrun.picker.is_target").withStyle(s -> s.withColor(TextColor.fromRgb(GREEN & 0xFFFFFF)))
-				: new TextComponent(trim(id, subMax)).withStyle(s -> s.withColor(TextColor.fromRgb(DARK & 0xFFFFFF)));
-		Draw.text(pose, font, sub, x0 + 44, top + 18, WHITE, false);
+		String by = wr == null ? "" : I18n.translate("blockspeedrun.picker.by", wr.player);
+		int subMax = x1 - 6 - (wr == null ? 0 : textRenderer.getStringWidth(by) + 6) - (x0 + 44);
+		String sub = isTarget ? I18n.translate("blockspeedrun.picker.is_target") : trim(id, subMax);
+		Draw.text(textRenderer, sub, x0 + 44, top + 18, isTarget ? GREEN : DARK, false);
 		if (wr != null) {
 			String time = TimeFormat.format(wr.timeMs);
 			int right = x1 - 6;
-			Draw.text(pose, font, "WR", right - font.width("WR"), top, GOLD, true);
-			pose.pushPose();
-			int timeW = font.width(time) * 3 / 2;
-			pose.translate(right - timeW, top + 10, 0);
-			pose.scale(1.5f, 1.5f, 1f);
-			Draw.text(pose, font, time, 0, 0, WHITE, true);
-			pose.popPose();
-			Draw.text(pose, font, by, right - font.width(by), top + 25, GRAY, false);
+			Draw.text(textRenderer, "WR", right - textRenderer.getStringWidth("WR"), top, GOLD, true);
+			int timeW = textRenderer.getStringWidth(time) * 3 / 2;
+			Game.beginScaled(right - timeW, top + 10, 1.5F);
+			Draw.text(textRenderer, time, 0, 0, WHITE, true);
+			Game.endScaled();
+			Draw.text(textRenderer, by, right - textRenderer.getStringWidth(by), top + 25, GRAY, false);
 		}
 	}
 
-	private void drawRow(PoseStack pose, ApiModels.Run run, int x0, int x1, int y) {
+	private void drawRow(ApiModels.Run run, int x0, int x1, int y) {
 		String time = run.time != null ? run.time : TimeFormat.format(run.timeMs);
-		int timeX = x1 - 6 - font.width(time);
+		int timeX = x1 - 6 - textRenderer.getStringWidth(time);
 		if (view == View.LEADERBOARD) {
 			int rank = run.rank == null ? 0 : run.rank;
 			String label = rank == 1 ? "WR" : String.valueOf(rank);
-			Draw.text(pose, font, label, x0 + 6, y, rank == 1 ? GOLD : GRAY, false);
-			Draw.text(pose, font, trim(run.player, timeX - (x0 + NAME_X) - 6), x0 + NAME_X, y, rank == 1 ? GOLD : WHITE, false);
-			Draw.text(pose, font, time, timeX, y, rank == 1 ? GOLD : WHITE, false);
+			Draw.text(textRenderer, label, x0 + 6, y, rank == 1 ? GOLD : GRAY, false);
+			Draw.text(textRenderer, trim(run.player, timeX - (x0 + NAME_X) - 6), x0 + NAME_X, y, rank == 1 ? GOLD : WHITE, false);
+			Draw.text(textRenderer, time, timeX, y, rank == 1 ? GOLD : WHITE, false);
 			return;
 		}
 
 		String age = ago(run.submittedAt);
-		Draw.text(pose, font, age, x0 + 6, y, DARK, false);
+		Draw.text(textRenderer, age, x0 + 6, y, DARK, false);
 		String who = run.player;
 		if (view == View.SITE_RECENT && run.item != null) {
-			Item item = run.item.itemId == null ? null : BlockSpeedRunClient.targetItem(run.item.itemId);
-			String itemName = item != null ? BlockSpeedRunClient.itemName(item).getString() : run.item.name;
+			ItemStack item = run.item.itemId == null ? null : BlockSpeedRunClient.targetItem(run.item.itemId);
+			String itemName = item != null ? BlockSpeedRunClient.itemName(item) : run.item.name;
 			who = itemName + " - " + run.player;
 		}
-		Draw.text(pose, font, trim(who, timeX - (x0 + NAME_X) - 6), x0 + NAME_X, y, WHITE, false);
-		Draw.text(pose, font, time, timeX, y, WHITE, false);
+		Draw.text(textRenderer, trim(who, timeX - (x0 + NAME_X) - 6), x0 + NAME_X, y, WHITE, false);
+		Draw.text(textRenderer, time, timeX, y, WHITE, false);
 	}
 
 	@Nullable
-	private Component status() {
-		if (loading) return new TranslatableComponent("blockspeedrun.picker.loading");
-		if (failed) return new TranslatableComponent("blockspeedrun.picker.offline", ModConfig.get().baseUrl());
-		if (view == View.SITE_RECENT) return new TranslatableComponent("blockspeedrun.picker.no_recent");
+	private String status() {
+		if (loading) return I18n.translate("blockspeedrun.picker.loading");
+		if (failed) return I18n.translate("blockspeedrun.picker.offline", ModConfig.get().baseUrl());
+		if (view == View.SITE_RECENT) return I18n.translate("blockspeedrun.picker.no_recent");
 		if (selected == null) return null;
-		if (board == null) return new TranslatableComponent("blockspeedrun.picker.not_on_site");
-		return new TranslatableComponent("blockspeedrun.picker.no_runs");
+		if (board == null) return I18n.translate("blockspeedrun.picker.not_on_site");
+		return I18n.translate("blockspeedrun.picker.no_runs");
 	}
 
 	private String trim(String s, int maxWidth) {
 		if (s == null) return "";
-		if (font.width(s) <= maxWidth) return s;
-		return font.plainSubstrByWidth(s, Math.max(0, maxWidth - font.width("..."))) + "...";
+		if (textRenderer.getStringWidth(s) <= maxWidth) return s;
+		return textRenderer.trimToWidth(s, Math.max(0, maxWidth - textRenderer.getStringWidth("..."))) + "...";
 	}
 
 	private static String ago(long epochMs) {
@@ -560,15 +616,15 @@ public class TargetPickerScreen extends Screen {
 		return s / (86400L * 365) + "y";
 	}
 
-	private Component filterLabel() {
-		return new TranslatableComponent("blockspeedrun.picker.filter." + filter.name().toLowerCase(Locale.ROOT));
+	private String filterLabel() {
+		return I18n.translate("blockspeedrun.picker.filter." + filter.name().toLowerCase(Locale.ROOT));
 	}
 
-	private Component seedLabel() {
-		return new TranslatableComponent("blockspeedrun.picker.seed." + seedType);
+	private String seedLabel() {
+		return I18n.translate("blockspeedrun.picker.seed." + seedType);
 	}
 
-	private Component viewLabel() {
-		return new TranslatableComponent("blockspeedrun.picker.view." + view.name().toLowerCase(Locale.ROOT));
+	private String viewLabel() {
+		return I18n.translate("blockspeedrun.picker.view." + view.name().toLowerCase(Locale.ROOT));
 	}
 }
