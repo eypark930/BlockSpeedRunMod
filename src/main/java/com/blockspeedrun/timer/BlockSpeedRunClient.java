@@ -143,13 +143,17 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 			if (held != null) onPlayerInput("held " + held.getName());
 		}
 
-		if (TIMER.state() != SpeedrunTimer.State.RUNNING) return;
 		TIMER.setPaused(client.isPaused());
+		finishIfObtained(client);
+	}
+
+	/** Ends the run if the player has the item, even if a set seed run is still waiting for the first input. */
+	private static void finishIfObtained(Minecraft client) {
+		if (!TIMER.canFinish()) return;
 		Item target = targetItem(TIMER.targetItem());
-		if (target != null && hasItem(player, target)) {
-			TIMER.finish();
-			announceFinish(client, target);
-		}
+		if (target == null || !hasItem(client.player, target)) return;
+		TIMER.finish();
+		announceFinish(client, target);
 	}
 
 	/** Called for each frame that shows the world, without the loading screen. */
@@ -178,6 +182,9 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		Minecraft client = Minecraft.getInstance();
 		if (TIMER.state() != SpeedrunTimer.State.READY || TIMER.startsOnWorldLoad() || client.player == null) return;
 		if (client.gui.screen() != null || client.isPaused()) return;
+		// The item may have arrived since the last tick, before this input.
+		finishIfObtained(client);
+		if (TIMER.state() != SpeedrunTimer.State.READY) return;
 		TIMER.start(System.nanoTime());
 		LOGGER.info("Run started by the first input: {}", source);
 	}
@@ -223,7 +230,8 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 	/**
 	 * Arms a run for the picked item, unless none is picked or the player already holds it. The
 	 * clocks start from when the world came into view if {@code onWorldLoad}, else on the player's
-	 * next input.
+	 * next input. In a new set seed world an item the player already holds was picked up while the
+	 * world loaded, so that run is armed too, and ends at once.
 	 */
 	public static void startRun(Minecraft client, boolean manual, boolean onWorldLoad) {
 		ModConfig config = ModConfig.get();
@@ -232,7 +240,8 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 			if (manual) chat(client, prefix().append(Component.translatable("blockspeedrun.chat.no_target")));
 			return;
 		}
-		if (client.player != null && hasItem(client.player, target)) {
+		boolean newSetSeedWorld = !manual && !onWorldLoad && client.hasSingleplayerServer();
+		if (!newSetSeedWorld && client.player != null && hasItem(client.player, target)) {
 			chat(client, prefix().append(Component.translatable("blockspeedrun.chat.already_have", itemName(target))));
 			TIMER.reset();
 			return;
