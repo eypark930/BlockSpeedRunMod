@@ -3,13 +3,14 @@
 	"package": "com.blockspeedrun.timer.mixin",
 	"compatibilityLevel": "JAVA_8",
 	"client": [
-		"ClientPacketListenerMixin",
+		"ClientPlayNetworkHandlerMixin",
 		"CreateWorldScreenMixin",
 		"GameRendererMixin",
-		"GuiMixin",
-		"KeyMappingMixin",
-		"MinecraftMixin",
-		"MouseHandlerMixin",
+		"InGameHudMixin",
+		"KeyBindingMixin",
+		"MinecraftClientMixin",
+		"MouseInputMixin",
+		"PlayerInventoryMixin",
 		"TitleScreenMixin"
 	],
 	"injectors": {
