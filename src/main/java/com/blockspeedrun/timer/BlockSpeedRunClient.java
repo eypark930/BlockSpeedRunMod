@@ -41,6 +41,8 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 	private static final int INVENTORY_TIMEOUT_TICKS = 40;
 	/** Moving less than this many blocks in a tick is rounding, not movement. */
 	private static final double MIN_MOVE = 0.001;
+	/** How long after the player's chunk arrives the server may take to undo their sinking; see {@link #isSinking}. */
+	private static final int CHUNK_SETTLE_TICKS = 20;
 
 	public static final SpeedrunTimer TIMER = new SpeedrunTimer();
 
@@ -58,6 +60,10 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 	private static boolean seedLeftEmpty;
 	/** System.nanoTime() at the first frame that showed the world after joining, or 0. */
 	private static long worldSeenAt;
+	/** Where the server last put the player. */
+	private static double serverX, serverY, serverZ;
+	/** How many more ticks the player may still be where they sank to while their chunk was missing. */
+	private static int settleTicks;
 
 	@Override
 	public void onInitializeClient() {
@@ -77,12 +83,22 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		pendingStart = true;
 		inventorySynced = false;
 		worldSeenAt = 0;
+		settleTicks = 0;
 		ticksSinceJoin = 0;
 	}
 
 	/** Called when the server sends the player's inventory, the last thing it does on join. */
 	public static void onInventorySynced() {
 		inventorySynced = true;
+	}
+
+	/** Called when the server has put the player somewhere: on join, after a teleport, or to correct their position. */
+	public static void onServerPosition() {
+		PlayerEntity player = Game.player(MinecraftClient.getInstance());
+		serverX = player.x;
+		serverY = player.y;
+		serverZ = player.z;
+		settleTicks = 0;
 	}
 
 	/** Called when the player leaves a world or server. */
@@ -124,7 +140,7 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 			if (held != null) onPlayerInput("held " + held.getTranslationKey());
 		}
 		// So does anything that moves the player without a key: a fall after spawning in the air, water, a mob's push.
-		if (worldSeenAt != 0 && !client.isPaused() && hasMoved(player)) startSetSeedRun(client, "movement");
+		if (!client.isPaused() && !isSinking(player) && worldSeenAt != 0 && hasMoved(player)) startSetSeedRun(client, "movement");
 
 		TIMER.setPaused(client.isPaused());
 		finishIfObtained(client);
@@ -176,6 +192,27 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		if (TIMER.state() != SpeedrunTimer.State.READY) return;
 		TIMER.start(System.nanoTime());
 		LOGGER.info("Run started by the first input or movement: {}", source);
+	}
+
+	/**
+	 * True while the player only sinks because their chunk isn't there yet. The world is shown before
+	 * the chunk arrives, and until then the game slowly lowers the player, into the ground if there is
+	 * any. The server then puts them back, some time after the chunk arrived. If there is no ground
+	 * where the server put them, they are really falling.
+	 */
+	private static boolean isSinking(PlayerEntity player) {
+		if (!Game.isChunkLoaded(player)) {
+			settleTicks = CHUNK_SETTLE_TICKS;
+			return true;
+		}
+		if (settleTicks == 0) return false;
+		settleTicks--;
+		double x = serverX - player.x;
+		double y = serverY - player.y;
+		double z = serverZ - player.z;
+		if (x * x + y * y + z * z > MIN_MOVE * MIN_MOVE && Game.hasGround(player, x, y, z)) return true;
+		settleTicks = 0;
+		return false;
 	}
 
 	/** True when the player's position changed during this tick, whatever moved them. Being teleported by the server doesn't count. */

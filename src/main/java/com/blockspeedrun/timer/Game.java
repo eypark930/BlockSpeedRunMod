@@ -16,6 +16,7 @@ import net.minecraft.text.HoverEvent;
 import net.minecraft.text.HoverEventAction;
 import net.minecraft.text.LiteralText;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.math.MathHelper;
 import org.lwjgl.opengl.GL11;
 
 import java.util.ArrayList;
@@ -33,6 +34,17 @@ public final class Game {
 
 	public static PlayerEntity player(MinecraftClient client) {
 		return client.field_3805;
+	}
+
+	/** False while the server hasn't sent the chunk the player is in. */
+	public static boolean isChunkLoaded(PlayerEntity player) {
+		return player.world.getChunkFromPos(MathHelper.floor(player.x), MathHelper.floor(player.z)).loaded;
+	}
+
+	/** True when the player would be standing on something if they were moved by this much. */
+	public static boolean hasGround(PlayerEntity player, double x, double y, double z) {
+		// method_592 returns a moved copy; offset() would move the player's own box.
+		return !player.world.doesBoxCollide(player, player.boundingBox.method_592(x, y - 0.05, z)).isEmpty();
 	}
 
 	/** Runs the task on the game's main thread. */
