@@ -50,7 +50,7 @@ public class TargetPickerScreen extends Screen implements IdentifiableBooleanCon
 	private static final int PANEL = 0xA0000000;
 
 	// Button ids.
-	private static final int FILTER = 0, SEED = 1, VIEW = 2, RACE = 3, CLEAR = 4, WEBSITE = 5, DISCORD = 6, DONE = 7;
+	private static final int FILTER = 0, SEED = 1, VIEW = 2, RACE = 3, CLEAR = 4, WEBSITE = 5, DISCORD = 6, DONE = 7, POSITION = 8;
 
 	private enum Filter { ALL, ON_SITE, HAS_WR }
 
@@ -65,6 +65,7 @@ public class TargetPickerScreen extends Screen implements IdentifiableBooleanCon
 	private ButtonWidget filterButton;
 	private ButtonWidget seedButton;
 	private ButtonWidget viewButton;
+	private ButtonWidget positionButton;
 	private ButtonWidget raceButton;
 	private int searchX, searchY;
 
@@ -91,6 +92,7 @@ public class TargetPickerScreen extends Screen implements IdentifiableBooleanCon
 	private String linkToOpen;
 
 	// Layout, computed in init().
+	private int titleX;
 	private int gridX, gridY, gridW, gridH, cols;
 	private int panelX, panelY, panelW, panelH, listY;
 
@@ -142,6 +144,14 @@ public class TargetPickerScreen extends Screen implements IdentifiableBooleanCon
 		int bw = Math.min(120, (width - margin * 2 - (count - 1) * 4) / count);
 		int bx = (width - (bw * count + (count - 1) * 4)) / 2;
 		int by = height - 26;
+		// Top right, beside the title: moves the timer to the next corner of the screen.
+		int pw = 104;
+		int px = width - margin - pw;
+		int titleWidth = textRenderer.getStringWidth(I18n.translate("blockspeedrun.picker.title"));
+		// Where the title fits beside the button, it stays in the middle; otherwise it moves left.
+		titleX = width / 2 + titleWidth / 2 + 4 <= px ? width / 2 : Math.max(titleWidth / 2 + 2, (px - 4) / 2);
+		positionButton = button(POSITION, px, 1, pw, positionLabel());
+
 		raceButton = button(RACE, bx, by, bw, I18n.translate("blockspeedrun.picker.race"));
 		button(CLEAR, bx + (bw + 4), by, bw, I18n.translate("blockspeedrun.picker.clear"));
 		button(WEBSITE, bx + (bw + 4) * 2, by, bw, I18n.translate("blockspeedrun.picker.website"));
@@ -192,6 +202,11 @@ public class TargetPickerScreen extends Screen implements IdentifiableBooleanCon
 				break;
 			case DISCORD:
 				openUrl(BlockSpeedRunClient.DISCORD_URL);
+				break;
+			case POSITION:
+				ModConfig.get().nextHudPosition();
+				ModConfig.save();
+				positionButton.message = positionLabel();
 				break;
 			case DONE:
 				close();
@@ -438,7 +453,7 @@ public class TargetPickerScreen extends Screen implements IdentifiableBooleanCon
 		ModConfig config = ModConfig.get();
 		raceButton.active = selected != null;
 
-		Draw.centeredText(textRenderer, I18n.translate("blockspeedrun.picker.title"), width / 2, 7, WHITE);
+		Draw.centeredText(textRenderer, I18n.translate("blockspeedrun.picker.title"), titleX, 7, WHITE);
 		ItemStack hovered = drawGrid(config, mx, my);
 		drawPanel(config, mx, my);
 		super.render(mx, my, tickDelta);
@@ -622,6 +637,10 @@ public class TargetPickerScreen extends Screen implements IdentifiableBooleanCon
 
 	private String seedLabel() {
 		return I18n.translate("blockspeedrun.picker.seed." + seedType);
+	}
+
+	private String positionLabel() {
+		return I18n.translate("blockspeedrun.picker.position." + ModConfig.get().hudPosition());
 	}
 
 	private String viewLabel() {
