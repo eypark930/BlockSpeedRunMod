@@ -50,7 +50,9 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 	private static int ticksSinceJoin;
 	/** System.nanoTime() when "Create New World" was pressed, or 0. Tells a new world from an old one. */
 	private static long worldCreatedAt;
-	/** Whether the seed box was empty when "Create New World" was pressed. */
+	/** What the seed box held when "Create New World" was pressed, until that world is created; or null. */
+	private static String seedBox;
+	/** Whether the new world got a random seed: the seed box was empty, or Atum is set to random seeds. */
 	private static boolean seedLeftEmpty;
 	/** System.nanoTime() at the first frame that showed the world after joining, or 0. */
 	private static long worldSeenAt;
@@ -195,13 +197,33 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 
 	/** Called when a new singleplayer world is created. */
 	public static void onWorldCreated() {
+		String seed = seedBox != null ? seedBox : atumSeed();
+		seedBox = null;
+		// This version picks a random seed for "0" too.
+		seedLeftEmpty = seed != null && (seed.isEmpty() || isZero(seed));
 		worldCreatedAt = System.nanoTime();
+	}
+
+	/**
+	 * The seed the Atum mod resets with, empty for random seeds, or null if Atum isn't resetting.
+	 * On this version Atum creates its worlds without pressing "Create New World".
+	 */
+	private static String atumSeed() {
+		if (!FabricLoader.getInstance().isModLoaded("atum")) return null;
+		try {
+			Class<?> atum = Class.forName("me.voidxwalker.autoreset.Atum");
+			if (!atum.getField("isRunning").getBoolean(null)) return null;
+			String seed = (String) atum.getField("seed").get(null);
+			return seed == null ? "" : seed;
+		} catch (ReflectiveOperationException | ClassCastException e) {
+			LOGGER.warn("Couldn't read Atum's seed, so this run waits for the first input", e);
+			return null;
+		}
 	}
 
 	/** Called with the contents of the seed box when a world is created on the Create New World screen. */
 	public static void onSeedChosen(String seed) {
-		// This version picks a random seed for "0" too.
-		seedLeftEmpty = seed.isEmpty() || isZero(seed);
+		seedBox = seed;
 	}
 
 	private static boolean isZero(String seed) {
