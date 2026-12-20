@@ -14,6 +14,7 @@ import net.minecraft.text.ClickEvent;
 import net.minecraft.text.HoverEvent;
 import net.minecraft.text.LiteralText;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.math.BlockPos;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -27,6 +28,16 @@ public final class Game {
 
 	public static PlayerEntity player(MinecraftClient client) {
 		return client.player;
+	}
+
+	/** False while the server hasn't sent the chunk the player is in. */
+	public static boolean isChunkLoaded(PlayerEntity player) {
+		return player.world.getChunk(new BlockPos(player.x, 0, player.z)).isLoaded();
+	}
+
+	/** True when the player would be standing on something if they were moved by this much. */
+	public static boolean hasGround(PlayerEntity player, double x, double y, double z) {
+		return !player.world.doesBoxCollide(player, player.getBoundingBox().offset(x, y - 0.05, z)).isEmpty();
 	}
 
 	/** Runs the task on the game's main thread. */
