@@ -1,0 +1,18 @@
+package com.blockspeedrun.timer.mixin;
+
+import com.blockspeedrun.timer.TimerHud;
+import net.minecraft.client.gui.Gui;
+import net.minecraft.client.gui.GuiGraphics;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+/** Draws the timer over the rest of the HUD. */
+@Mixin(Gui.class)
+public abstract class GuiMixin {
+	@Inject(method = "render", at = @At("TAIL"))
+	private void blockspeedrun$drawTimer(GuiGraphics g, float partialTick, CallbackInfo ci) {
+		TimerHud.render(g);
+	}
+}
