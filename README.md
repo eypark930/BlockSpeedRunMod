@@ -3,7 +3,7 @@
 A [Legacy Fabric](https://legacyfabric.net) mod for **Minecraft 1.7.10** that times item speedruns for [BlockSpeedRun](https://blockspeedrun.com). This branch is the 1.7.10 version; the one for current Minecraft is on `main`, and both work the same way.
 
 1. On the title screen, click **BlockSpeedRun** (or press **B** in game) and pick any block or item.
-2. Create a new world. If you left the seed box empty (Random Seed), the timer starts the moment the world appears. If you typed a seed (Set Seed), it waits at 0.000 until you first move, look around or press a key in the world.
+2. Create a new world. If you left the seed box empty (Random Seed), the timer starts the moment the world appears. If you typed a seed (Set Seed), it waits at 0.000 until you first move (or get moved), look around or press a key in the world.
 3. The moment the item lands in your inventory or hotbar, the timer stops, plays a sound and posts your times in chat with a **[Submit on BlockSpeedRun]** link.
 
 The mod never uploads anything. Submitting a run is still up to you, on the website.
@@ -15,16 +15,16 @@ Shown in the top-right corner (it moves below the achievement popup so that neve
 Both clocks start together. When depends on the seed box on the Create New World screen:
 
 - **Empty, or `0`, which this version also treats as empty (Random Seed):** when the world loads, meaning the first frame you see the world after the loading screen. Standing still counts.
-- **Filled in (Set Seed):** on your **first input** in the new world: a movement, jump, sneak or sprint key, attacking or using, opening the inventory, dropping an item, picking a hotbar slot, scrolling the hotbar, or turning the camera. Until then the timer shows 0.000 and *Starts when you move*. Movement you didn't cause, such as falling after spawning in the air or being pushed by a mob, doesn't start it. If you get the item before your first input, the run ends right away at 0.001 IGT and RTA. Chat, the player list, F3, screenshots and the pause menu don't start it.
+- **Filled in (Set Seed):** on your **first input or movement** in the new world: a movement, jump, sneak or sprint key, attacking or using, opening the inventory, dropping an item, picking a hotbar slot, scrolling the hotbar, or turning the camera. Until then the timer shows 0.000 and *Starts when you move*. Movement you didn't cause starts it too, such as falling after spawning in the air, or being pushed by a mob or water. If you get the item before the clocks start, the run ends right away at 0.001 IGT and RTA. Chat, the player list, F3, screenshots and the pause menu don't start it.
 
-*Re-Create* fills in the old world's seed, so it counts as a Set Seed. The mod can't tell how a server's seed was picked, so on a server both clocks start on your first input. The Random Seed / Set Seed button in the picker only chooses which leaderboard you see and submit to; it doesn't change when the timer starts.
+*Re-Create* fills in the old world's seed, so it counts as a Set Seed. The mod can't tell how a server's seed was picked, so on a server both clocks start on your first input or movement. The Random Seed / Set Seed button in the picker only chooses which leaderboard you see and submit to; it doesn't change when the timer starts.
 
 | | Stops counting |
 | --- | --- |
 | **RTA** (real time) | Never, until you get the item |
 | **IGT** (in-game time) | While the game is paused (pause menu, or an unfocused window with pause-on-lost-focus) |
 
-Only a **new** world starts the timer: rejoining an old singleplayer world doesn't. On a server, joining a world younger than 30 seconds starts it. If you already have the item when you join, it doesn't start, except in a new Set Seed world, where the run ends at 0.001. Leaving the world mid-run abandons it. A **Restart timer** key (unbound by default, see Options > Controls > BlockSpeedRun) resets the run on the spot; it starts again on your next input.
+Only a **new** world starts the timer: rejoining an old singleplayer world doesn't. On a server, joining a world younger than 30 seconds starts it. If you already have the item when you join, it doesn't start, except in a new Set Seed world, where the run ends at 0.001. Leaving the world mid-run abandons it. A **Restart timer** key (unbound by default, see Options > Controls > BlockSpeedRun) resets the run on the spot; it starts again on your next input or movement.
 
 ## Leaderboards in game
 
