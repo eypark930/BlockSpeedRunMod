@@ -10,7 +10,7 @@ The mod never uploads anything. Submitting a run is still up to you, on the webs
 
 ## The timer
 
-Shown in the top-right corner (it moves below any toasts so they never cover it).
+Shown in the top-right corner (it moves below any toasts so they never cover it). It's hidden on SeedQueue's wall.
 
 Both clocks start together. When depends on the seed box on the Create New World screen:
 
