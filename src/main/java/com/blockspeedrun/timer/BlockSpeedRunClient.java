@@ -53,6 +53,8 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 
 	/** Arm the timer this long after joining even if the server never sent the inventory. */
 	private static final int INVENTORY_TIMEOUT_TICKS = 40;
+	/** Moving less than this many blocks in a tick is rounding, not movement. */
+	private static final double MIN_MOVE = 0.001;
 
 	public static final SpeedrunTimer TIMER = new SpeedrunTimer();
 
@@ -131,7 +133,7 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 				// Singleplayer: only a world created just now counts.
 				if (created != 0 && System.nanoTime() - created < CREATE_TIMEOUT_NANOS) startRun(client, false, randomSeed);
 			} else if (client.level.getGameTime() < NEW_SERVER_WORLD_TICKS) {
-				// A server doesn't say how its seed was picked: wait for the first input.
+				// A server doesn't say how its seed was picked: wait for the first input or movement.
 				startRun(client, false, false);
 			}
 		}
@@ -141,12 +143,14 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 			KeyMapping held = gameplayKeyDown(client);
 			if (held != null) onPlayerInput("held " + held.getName());
 		}
+		// So does anything that moves the player without a key: a fall after spawning in the air, water, a mob's push.
+		if (worldSeenAt != 0 && !client.isPaused() && hasMoved(player)) startSetSeedRun(client, "movement");
 
 		TIMER.setPaused(client.isPaused());
 		finishIfObtained(client);
 	}
 
-	/** Ends the run if the player has the item, even if a set seed run is still waiting for the first input. */
+	/** Ends the run if the player has the item, even if a set seed run is still waiting to start. */
 	private static void finishIfObtained(Minecraft client) {
 		if (!TIMER.canFinish()) return;
 		Item target = targetItem(TIMER.targetItem());
@@ -174,18 +178,32 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 
 	/**
 	 * Called on the player's input in the world (a gameplay key or button, turning the camera,
-	 * scrolling the hotbar): the first one after joining a new world starts the clocks of a set
-	 * seed run.
+	 * scrolling the hotbar): after joining a new world, the first input or movement starts the
+	 * clocks of a set seed run.
 	 */
 	public static void onPlayerInput(String source) {
 		Minecraft client = Minecraft.getInstance();
-		if (TIMER.state() != SpeedrunTimer.State.READY || TIMER.startsOnWorldLoad() || client.player == null) return;
+		if (client.player == null) return;
 		if (client.screen != null || client.isPaused()) return;
-		// The item may have arrived since the last tick, before this input.
+		startSetSeedRun(client, source);
+	}
+
+	/** Starts the clocks of a set seed run that is waiting for the first input or movement. */
+	private static void startSetSeedRun(Minecraft client, String source) {
+		if (TIMER.state() != SpeedrunTimer.State.READY || TIMER.startsOnWorldLoad()) return;
+		// The item may have arrived since the last tick, before this.
 		finishIfObtained(client);
 		if (TIMER.state() != SpeedrunTimer.State.READY) return;
 		TIMER.start(System.nanoTime());
-		LOGGER.info("Run started by the first input: {}", source);
+		LOGGER.info("Run started by the first input or movement: {}", source);
+	}
+
+	/** True when the player's position changed during this tick, whatever moved them. Being teleported by the server doesn't count. */
+	private static boolean hasMoved(Player player) {
+		double x = player.getX() - player.xo;
+		double y = player.getY() - player.yo;
+		double z = player.getZ() - player.zo;
+		return x * x + y * y + z * z > MIN_MOVE * MIN_MOVE;
 	}
 
 	/** Called when a key or mouse button is pressed in game (not in a menu). */
@@ -229,7 +247,7 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 	/**
 	 * Arms a run for the picked item, unless none is picked or the player already holds it. The
 	 * clocks start from when the world came into view if {@code onWorldLoad}, else on the player's
-	 * next input. In a new set seed world an item the player already holds was picked up while the
+	 * next input or movement. In a new set seed world an item the player already holds was picked up while the
 	 * world loaded, so that run is armed too, and ends at once.
 	 */
 	public static void startRun(Minecraft client, boolean manual, boolean onWorldLoad) {
