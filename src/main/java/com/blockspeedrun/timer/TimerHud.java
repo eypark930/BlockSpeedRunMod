@@ -29,6 +29,9 @@ public final class TimerHud {
 	/** The height of one toast; they stack in slots this tall. */
 	private static final int TOAST_HEIGHT = 32;
 
+	/** SeedQueue's wall of world previews. SeedQueue isn't a dependency, so the screen is recognised by its name. */
+	private static final String SEEDQUEUE_WALL = "me.contaria.seedqueue.gui.wall.SeedQueueWallScreen";
+
 	private static final class Line {
 		final String label;
 		final String value;
@@ -45,6 +48,8 @@ public final class TimerHud {
 		Minecraft mc = Minecraft.getInstance();
 		ModConfig config = ModConfig.get();
 		if (!config.showHud || mc.player == null || mc.options.hideGui) return;
+		// The wall draws every preview with the whole HUD, so each would show the last run's time.
+		if (mc.screen != null && mc.screen.getClass().getName().equals(SEEDQUEUE_WALL)) return;
 
 		SpeedrunTimer timer = BlockSpeedRunClient.TIMER;
 		boolean idle = timer.state() == SpeedrunTimer.State.IDLE;
