@@ -19,7 +19,7 @@ public abstract class MinecraftMixin {
 	@Inject(method = "selectLevel", at = @At("HEAD"))
 	private void blockspeedrun$onSelectWorld(String folder, String name, LevelSettings settings, CallbackInfo ci) {
 		// Opening a world that already exists comes without settings.
-		if (settings != null) BlockSpeedRunClient.onWorldCreated();
+		if (settings != null) BlockSpeedRunClient.onWorldCreated(folder);
 	}
 
 	/** Every way out of a world ends up here: quitting, being disconnected, joining another one. */

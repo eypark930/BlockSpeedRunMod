@@ -32,6 +32,8 @@ import org.lwjgl.glfw.GLFW;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class BlockSpeedRunClient implements ClientModInitializer {
 	public static final String MOD_ID = "blockspeedrun";
@@ -61,6 +63,13 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 	private static long worldCreatedAt;
 	/** Whether the seed box was empty when "Create New World" was pressed. */
 	private static boolean seedLeftEmpty;
+	/** The same for a world whose creation has only just begun, on the thread that creates it. */
+	private static final ThreadLocal<Boolean> SEED_CHOICE = new ThreadLocal<>();
+	/**
+	 * The same for worlds made ahead of time, by folder name. SeedQueue makes them on a thread of
+	 * its own while another world is being played, and the player joins them later, or never.
+	 */
+	private static final Map<String, Boolean> MADE_AHEAD = new ConcurrentHashMap<>();
 	/** System.nanoTime() at the first frame that showed the world after joining, or 0. */
 	private static long worldSeenAt;
 
@@ -203,15 +212,27 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		return keys;
 	}
 
-	/** Called when a new singleplayer world is created. */
-	public static void onWorldCreated() {
+	/**
+	 * Called when a new singleplayer world is created. For a world made ahead of time that happens
+	 * twice: in the background, which must not affect the world being played, and on the client
+	 * thread once the player goes there.
+	 */
+	public static void onWorldCreated(String folder) {
+		boolean leftEmpty = Boolean.TRUE.equals(SEED_CHOICE.get());
+		SEED_CHOICE.remove();
+		if (!Minecraft.getInstance().isSameThread()) {
+			MADE_AHEAD.put(folder, leftEmpty);
+			return;
+		}
+		Boolean madeAhead = MADE_AHEAD.remove(folder);
+		seedLeftEmpty = madeAhead != null ? madeAhead : leftEmpty;
 		worldCreatedAt = System.nanoTime();
 	}
 
 	/** Called with the contents of the seed box when a world is created on the Create New World screen. */
 	public static void onSeedChosen(String seed) {
 		// This version picks a random seed for "0" too.
-		seedLeftEmpty = seed.isEmpty() || isZero(seed);
+		SEED_CHOICE.set(seed.isEmpty() || isZero(seed));
 	}
 
 	private static boolean isZero(String seed) {
