@@ -3,11 +3,16 @@
 	"package": "com.blockspeedrun.timer.mixin",
 	"compatibilityLevel": "JAVA_21",
 	"client": [
+		"ClientLanguageMixin",
 		"ClientPacketListenerMixin",
 		"CreateWorldScreenMixin",
 		"GameRendererMixin",
+		"GuiMixin",
 		"KeyMappingMixin",
+		"MinecraftMixin",
 		"MouseHandlerMixin",
+		"OptionsMixin",
+		"TitleScreenMixin",
 		"ToastManagerAccessor",
 		"WorldOpenFlowsMixin"
 	],
