@@ -63,7 +63,7 @@ Needs only a JDK 21+ to start Gradle: the build downloads Java 25 itself (`gradl
 ./gradlew runClient    # start Minecraft 26.4 with the mod
 ```
 
-Install the jar in your `mods` folder along with [Fabric API](https://modrinth.com/mod/fabric-api) for 26.4, using Fabric Loader 0.20.1 or newer.
+Install the jar in your `mods` folder, using Fabric Loader 0.20.1 or newer. It doesn't need Fabric API.
 
 ### Notes for 26.x
 

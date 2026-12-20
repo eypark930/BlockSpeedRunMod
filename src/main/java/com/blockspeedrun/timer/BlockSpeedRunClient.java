@@ -5,19 +5,11 @@ import com.blockspeedrun.timer.api.BlockSpeedRunApi;
 import com.blockspeedrun.timer.screen.TargetPickerScreen;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
-import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
-import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
-import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.ClickEvent;
@@ -37,7 +29,9 @@ import org.slf4j.LoggerFactory;
 
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 public class BlockSpeedRunClient implements ClientModInitializer {
 	public static final String MOD_ID = "blockspeedrun";
@@ -78,34 +72,33 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		BlockSpeedRunApi.items(); // warm the cache so the picker opens with records already loaded
 
 		KeyMapping.Category category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath(MOD_ID, "keys"));
-		openMenuKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-				"key.blockspeedrun.open_menu", InputConstants.Type.KEYBOARD, InputConstants.KEY_B, category));
-		restartKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-				"key.blockspeedrun.restart", InputConstants.Type.KEYBOARD, InputConstants.UNKNOWN.getValue(), category));
+		openMenuKey = new KeyMapping(
+				"key.blockspeedrun.open_menu", InputConstants.Type.KEYBOARD, InputConstants.KEY_B, category);
+		restartKey = new KeyMapping(
+				"key.blockspeedrun.restart", InputConstants.Type.KEYBOARD, InputConstants.UNKNOWN.getValue(), category);
+	}
 
-		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "timer"), TimerHud::extract);
+	/** The game's keys plus the mod's, for {@code Options}. */
+	public static KeyMapping[] withModKeys(KeyMapping[] keys) {
+		Set<KeyMapping> all = new LinkedHashSet<>(List.of(keys));
+		all.add(openMenuKey);
+		all.add(restartKey);
+		return all.toArray(new KeyMapping[0]);
+	}
 
-		ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
-			TIMER.reset();
-			pendingStart = true;
-			inventorySynced = false;
-			worldSeenAt = 0;
-			ticksSinceJoin = 0;
-		});
-		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
-			pendingStart = false;
-			if (TIMER.state() == SpeedrunTimer.State.READY || TIMER.state() == SpeedrunTimer.State.RUNNING) TIMER.reset();
-		});
+	/** Called when the player joins a world, before the server sends the world and the inventory. */
+	public static void onJoin() {
+		TIMER.reset();
+		pendingStart = true;
+		inventorySynced = false;
+		worldSeenAt = 0;
+		ticksSinceJoin = 0;
+	}
 
-		ClientTickEvents.END_CLIENT_TICK.register(BlockSpeedRunClient::tick);
-
-		ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
-			if (!(screen instanceof TitleScreen)) return;
-			Screens.getWidgets(screen).add(Button.builder(Component.translatable("blockspeedrun.button.menu"),
-							b -> client.gui.setScreen(new TargetPickerScreen(screen)))
-					.bounds(width / 2 + 104, height / 4 + 48, 98, 20)
-					.build());
-		});
+	/** Called when the player leaves a world. */
+	public static void onLeave() {
+		pendingStart = false;
+		if (TIMER.state() == SpeedrunTimer.State.READY || TIMER.state() == SpeedrunTimer.State.RUNNING) TIMER.reset();
 	}
 
 	/** Called when the server sends the player's inventory, the last thing it does on join. */
@@ -113,7 +106,8 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		inventorySynced = true;
 	}
 
-	private static void tick(Minecraft client) {
+	/** Called at the end of each client tick. */
+	public static void tick(Minecraft client) {
 		while (openMenuKey.consumeClick()) {
 			if (client.gui.screen() == null) client.gui.setScreen(new TargetPickerScreen(null));
 		}
