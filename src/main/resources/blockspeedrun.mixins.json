@@ -15,6 +15,7 @@
 		"OptionsMixin",
 		"TitleScreenMixin",
 		"ToastManagerAccessor",
+		"ToggleKeyMappingAccessor",
 		"WorldOpenFlowsMixin"
 	],
 	"injectors": {
