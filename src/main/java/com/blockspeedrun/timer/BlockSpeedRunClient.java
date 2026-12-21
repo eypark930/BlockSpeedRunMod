@@ -2,6 +2,7 @@ package com.blockspeedrun.timer;
 
 import com.blockspeedrun.timer.api.ApiModels;
 import com.blockspeedrun.timer.api.BlockSpeedRunApi;
+import com.blockspeedrun.timer.mixin.ToggleKeyMappingAccessor;
 import com.blockspeedrun.timer.screen.TargetPickerScreen;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.api.ClientModInitializer;
@@ -214,9 +215,19 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 
 	private static KeyMapping gameplayKeyDown(Minecraft client) {
 		for (KeyMapping mapping : gameplayKeys(client)) {
-			if (mapping.isDown()) return mapping;
+			if (mapping.isDown() && !isToggledOn(mapping)) return mapping;
 		}
 		return null;
+	}
+
+	/**
+	 * True for a sprint or sneak key set to Toggle: it stays down after it's let go, and the game
+	 * turns it back on in the next world, so it being down isn't the player pressing anything.
+	 * Pressing it still counts, through {@link #onKeyPressed}.
+	 */
+	private static boolean isToggledOn(KeyMapping mapping) {
+		return mapping instanceof ToggleKeyMappingAccessor
+				&& ((ToggleKeyMappingAccessor) mapping).blockspeedrun$needsToggle().getAsBoolean();
 	}
 
 	/** Keys that act in the world. Chat, the player list, screenshots, F3 and the like don't start a run. */
