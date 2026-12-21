@@ -20,8 +20,13 @@ public final class ModConfig {
 	public String seedType = "random";
 	/** The BlockSpeedRun website the leaderboards come from. */
 	public String apiBaseUrl = "https://blockspeedrun.com";
-	/** Show the timer in the top-right corner. */
+	/** Show the timer. */
 	public boolean showHud = true;
+	/** Which corner of the screen the timer sits in: "top_right", "top_left", "bottom_left" or "bottom_right". */
+	public String hudPosition = "top_right";
+	/** How far to move the timer from its corner towards the middle of the screen, in GUI pixels. */
+	public int hudOffsetX = 0;
+	public int hudOffsetY = 0;
 	/** Show the world record under the timer while racing. */
 	public boolean showWorldRecordInHud = true;
 
@@ -47,6 +52,28 @@ public final class ModConfig {
 			Files.writeString(FILE, GSON.toJson(instance));
 		} catch (IOException e) {
 			BlockSpeedRunClient.LOGGER.warn("Could not save {}", FILE, e);
+		}
+	}
+
+	/** The corners the timer can sit in, in the order the picker's button goes through them. */
+	private static final String[] HUD_POSITIONS = {"top_right", "top_left", "bottom_left", "bottom_right"};
+
+	/** The timer's corner; anything else in the file means the top-right corner. */
+	public String hudPosition() {
+		for (String position : HUD_POSITIONS) {
+			if (position.equals(hudPosition)) return position;
+		}
+		return HUD_POSITIONS[0];
+	}
+
+	/** Moves the timer to the next corner. */
+	public void nextHudPosition() {
+		String current = hudPosition();
+		for (int i = 0; i < HUD_POSITIONS.length; i++) {
+			if (HUD_POSITIONS[i].equals(current)) {
+				hudPosition = HUD_POSITIONS[(i + 1) % HUD_POSITIONS.length];
+				return;
+			}
 		}
 	}
 
