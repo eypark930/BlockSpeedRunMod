@@ -10,7 +10,8 @@
 		"KeyMappingMixin",
 		"MinecraftMixin",
 		"MouseHandlerMixin",
-		"TitleScreenMixin"
+		"TitleScreenMixin",
+		"ToggleKeyMappingAccessor"
 	],
 	"injectors": {
 		"defaultRequire": 1
