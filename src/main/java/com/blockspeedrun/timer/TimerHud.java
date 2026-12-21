@@ -14,7 +14,7 @@ import net.minecraft.world.item.ItemStack;
 import java.util.ArrayList;
 import java.util.List;
 
-/** The timer box in the top-right corner of the screen. */
+/** The timer box, in the corner of the screen picked in the settings (top right unless changed). */
 public final class TimerHud {
 	private static final int PAD = 4;
 	private static final int LABEL = 0xFFAAAAAA;
@@ -64,10 +64,21 @@ public final class TimerHud {
 		int width = 18 + font.width(title);
 		for (Line line : lines) width = Math.max(width, font.width(line.label) + font.width(line.value));
 		int height = 18 + lines.size() * (font.lineHeight + 2);
-		int right = g.guiWidth() - PAD;
-		int left = right - width - PAD * 2;
-		// Toasts (recipe unlocked, advancements...) stack in the same corner: sit below them.
-		int top = PAD + ((ToastComponentAccessor) mc.getToasts()).blockspeedrun$occupiedSlots().length() * Toast.SLOT_HEIGHT;
+		int boxWidth = width + PAD * 2;
+		int boxHeight = height + PAD;
+		int screenWidth = g.guiWidth();
+		int screenHeight = g.guiHeight();
+		String position = config.hudPosition();
+		boolean onRight = position.endsWith("_right");
+		boolean atBottom = position.startsWith("bottom_");
+		int left = onRight ? screenWidth - PAD - config.hudOffsetX - boxWidth : PAD + config.hudOffsetX;
+		int top = atBottom ? screenHeight - PAD - config.hudOffsetY - boxHeight : PAD + config.hudOffsetY;
+		// Toasts (recipe unlocked, advancements...) stack in the top-right corner: sit below them there.
+		if (onRight && !atBottom) top += ((ToastComponentAccessor) mc.getToasts()).blockspeedrun$occupiedSlots().length() * Toast.SLOT_HEIGHT;
+		// However far it's moved, keep it on the screen.
+		left = Math.max(0, Math.min(left, screenWidth - boxWidth));
+		top = Math.max(0, Math.min(top, screenHeight - boxHeight));
+		int right = left + boxWidth;
 
 		g.fill(left, top, right, top + height + PAD, 0x90000000);
 		if (timer.state() == SpeedrunTimer.State.FINISHED) g.renderOutline(left, top, right - left, height + PAD, DONE);
