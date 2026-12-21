@@ -10,7 +10,7 @@ The mod never uploads anything. Submitting a run is still up to you, on the webs
 
 ## The timer
 
-Shown in the top-right corner (it moves below any toasts so they never cover it). It's hidden on SeedQueue's wall.
+Shown in the top-right corner, below any toasts so they never cover it. To move it to another corner, click **Timer: top right** at the top right of the picker; each click moves it to the next corner. For a finer position, see `hudOffsetX` and `hudOffsetY` under [Settings](#settings). It's hidden on SeedQueue's wall.
 
 Both clocks start together. When depends on the seed box on the Create New World screen:
 
@@ -48,6 +48,9 @@ All of it comes from the website's read-only API (`/api/v1/items`, `/api/v1/lead
 | `seedType` | `"random"` | `random` or `set`: which board you see |
 | `apiBaseUrl` | `"https://blockspeedrun.com"` | The BlockSpeedRun site to read from, e.g. `http://localhost:3000` while developing the site |
 | `showHud` | `true` | Show the timer |
+| `hudPosition` | `"top_right"` | The timer's corner: `top_right`, `top_left`, `bottom_left` or `bottom_right` (set from the picker) |
+| `hudOffsetX` | `0` | How many pixels to move the timer from its corner towards the middle, sideways. Useful if another mod's timer is in the same corner |
+| `hudOffsetY` | `0` | The same, up or down |
 | `showWorldRecordInHud` | `true` | Show the world record under the timer |
 
 ## Help and feedback
