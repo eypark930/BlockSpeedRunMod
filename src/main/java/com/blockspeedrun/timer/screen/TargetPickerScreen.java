@@ -75,6 +75,7 @@ public class TargetPickerScreen extends Screen {
 	private String requestKey = "";
 
 	// Layout, computed in init().
+	private int titleX;
 	private int gridX, gridY, gridW, gridH, cols;
 	private int panelX, panelY, panelW, panelH, listY;
 
@@ -141,6 +142,18 @@ public class TargetPickerScreen extends Screen {
 			listScroll = 0;
 			reload();
 		}).bounds(panelX + 8 + (panelW - 12) / 2, panelY + 42, (panelW - 12) / 2, 20).build());
+
+		// Top right, beside the title: moves the timer to the next corner of the screen.
+		int pw = 104;
+		int px = width - margin - pw;
+		int titleWidth = font.width(title);
+		// Where the title fits beside the button, it stays in the middle; otherwise it moves left.
+		titleX = width / 2 + titleWidth / 2 + 4 <= px ? width / 2 : Math.max(titleWidth / 2 + 2, (px - 4) / 2);
+		addRenderableWidget(Button.builder(positionLabel(), b -> {
+			ModConfig.get().nextHudPosition();
+			ModConfig.save();
+			b.setMessage(positionLabel());
+		}).bounds(px, 1, pw, 20).build());
 
 		int buttons = 5;
 		int bw = Math.min(120, (width - margin * 2 - (buttons - 1) * 4) / buttons);
@@ -362,7 +375,7 @@ public class TargetPickerScreen extends Screen {
 		raceButton.active = selected != null;
 		websiteButton.active = true;
 
-		g.centeredText(font, title, width / 2, 7, WHITE);
+		g.centeredText(font, title, titleX, 7, WHITE);
 		drawGrid(g, config, mx, my);
 		drawPanel(g, config, mx, my);
 		super.extractRenderState(g, mx, my, tickDelta);
@@ -547,6 +560,10 @@ public class TargetPickerScreen extends Screen {
 
 	private Component seedLabel() {
 		return Component.translatable("blockspeedrun.picker.seed." + seedType);
+	}
+
+	private Component positionLabel() {
+		return Component.translatable("blockspeedrun.picker.position." + ModConfig.get().hudPosition());
 	}
 
 	private Component viewLabel() {
