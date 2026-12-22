@@ -5,6 +5,7 @@
 	"client": [
 		"ClientLanguageMixin",
 		"ClientPacketListenerMixin",
+		"CommandBoxAccessor",
 		"CreateWorldScreenMixin",
 		"GameRendererMixin",
 		"HudMixin",
@@ -12,6 +13,7 @@
 		"MinecraftMixin",
 		"MouseHandlerMixin",
 		"OptionsMixin",
+		"SuggestionBoxMixin",
 		"TitleScreenMixin",
 		"ToastManagerAccessor",
 		"ToggleKeyMappingAccessor",
