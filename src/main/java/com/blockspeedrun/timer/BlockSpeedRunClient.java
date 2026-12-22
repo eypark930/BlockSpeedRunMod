@@ -22,9 +22,9 @@ import org.lwjgl.input.Keyboard;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 
 public class BlockSpeedRunClient implements ClientModInitializer {
 	public static final String MOD_ID = "blockspeedrun";
@@ -43,12 +43,16 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 	private static final int INVENTORY_TIMEOUT_TICKS = 40;
 	/** Moving less than this many blocks in a tick is rounding, not movement. */
 	private static final double MIN_MOVE = 0.001;
+	/** The command that gives up on a run and shows its recap, without the slash. Only the mod knows it; the server never gets it. */
+	public static final String END_RUN_COMMAND = "endcurrentrun";
 	/** How long after the player's chunk arrives the server may take to undo their sinking; see {@link #isSinking}. */
 	private static final int CHUNK_SETTLE_TICKS = 20;
 
 	public static final SpeedrunTimer TIMER = new SpeedrunTimer();
-	/** The ids of every item that has been in the player's inventory since the run was armed. */
-	private static final Set<String> obtained = new HashSet<>();
+	/** When the player first had each item in their inventory since the run was armed, by item id. */
+	private static final Map<String, RunRecap.Pickup> obtained = new LinkedHashMap<>();
+	/** Changes when a recap that is still loading must not be shown any more. */
+	private static int recapNumber;
 
 	private static KeyBinding openMenuKey;
 	private static KeyBinding restartKey;
@@ -84,6 +88,7 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 	/** Called when the player joins a world or server. */
 	public static void onJoin() {
 		TIMER.reset();
+		recapNumber++;
 		pendingStart = true;
 		inventorySynced = false;
 		worldSeenAt = 0;
@@ -108,6 +113,7 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 	/** Called when the player leaves a world or server. */
 	public static void onLeave() {
 		pendingStart = false;
+		recapNumber++;
 		if (TIMER.state() == SpeedrunTimer.State.READY || TIMER.state() == SpeedrunTimer.State.RUNNING) TIMER.reset();
 	}
 
@@ -157,16 +163,27 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		ItemStack target = targetItem(TIMER.targetItem());
 		if (target == null || !hasItem(Game.player(client), target)) return;
 		TIMER.finish();
+		String id = ItemIds.of(target);
+		obtained.put(id, new RunRecap.Pickup(id, TIMER.igtMillis(), TIMER.rtaMillis()));
 		announceFinish(client, target);
+		showRecap(client, id);
 	}
 
-	/** Remembers what the player has had during the run, so it can't switch to an item they already got. */
+	/** Remembers when the player first had each item during the run: for the recap, and so it can't switch to an item they already got. */
 	private static void recordObtained(PlayerEntity player) {
 		if (!TIMER.inProgress()) return;
+		// Like the run itself, an item that arrives before the clocks of a set seed run start takes 0.001.
+		long min = TIMER.canFinish() ? 1 : 0;
+		recordObtained(player, Math.max(min, TIMER.igtMillis()), Math.max(min, TIMER.rtaMillis()));
+	}
+
+	private static void recordObtained(PlayerEntity player, long igt, long rta) {
 		PlayerInventory inventory = player.inventory;
 		for (int i = 0; i < inventory.getInvSize(); i++) {
 			ItemStack stack = inventory.getInvStack(i);
-			if (!Game.isEmpty(stack)) obtained.add(ItemIds.of(stack));
+			if (Game.isEmpty(stack)) continue;
+			String id = ItemIds.of(stack);
+			if (!obtained.containsKey(id)) obtained.put(id, new RunRecap.Pickup(id, igt, rta));
 		}
 	}
 
@@ -189,7 +206,7 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 			return;
 		}
 		if (!TIMER.inProgress()) return;
-		if (switching && obtained.contains(ItemIds.of(target))) {
+		if (switching && obtained.containsKey(ItemIds.of(target))) {
 			chat(client, prefix().append(new TranslatableText("blockspeedrun.chat.already_got", itemName(target))));
 			return;
 		}
@@ -237,7 +254,8 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 	/** Starts the clocks of a set seed run that is waiting for the first input or movement. */
 	private static void startSetSeedRun(MinecraftClient client, String source) {
 		if (TIMER.state() != SpeedrunTimer.State.READY || TIMER.startsOnWorldLoad()) return;
-		// The item may have arrived since the last tick, before this.
+		// The item, or others, may have arrived since the last tick, before this.
+		recordObtained(Game.player(client));
 		finishIfObtained(client);
 		if (TIMER.state() != SpeedrunTimer.State.READY) return;
 		TIMER.start(System.nanoTime());
@@ -358,8 +376,11 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 			TIMER.reset();
 			return;
 		}
+		recapNumber++;
 		obtained.clear();
 		TIMER.arm(config.targetItem, config.seedType, onWorldLoad);
+		// What the player had before the run doesn't get a time.
+		if (!newSetSeedWorld && Game.player(client) != null) recordObtained(Game.player(client), 0, 0);
 		startIfWorldSeen();
 		BlockSpeedRunApi.items();
 	}
@@ -406,6 +427,106 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		}
 		msg.append(new LiteralText(" ")).append(link("blockspeedrun.chat.discord", Formatting.BLUE, DISCORD_URL));
 		chat(client, msg);
+	}
+
+	/**
+	 * Called with each command the player sends, without the slash. Returns true for the mod's own
+	 * command, which must not go to the server.
+	 */
+	public static boolean onCommand(String command) {
+		if (!command.trim().equalsIgnoreCase(END_RUN_COMMAND)) return false;
+		endCurrentRun(MinecraftClient.getInstance());
+		return true;
+	}
+
+	/** Gives up on the run in progress and shows its recap. */
+	private static void endCurrentRun(MinecraftClient client) {
+		if (!TIMER.inProgress()) {
+			chat(client, prefix().append(new TranslatableText("blockspeedrun.chat.no_run")));
+			return;
+		}
+		// The item, or others, may have arrived since the last tick.
+		recordObtained(Game.player(client));
+		finishIfObtained(client);
+		if (!TIMER.inProgress()) return;
+		ItemStack target = targetItem(TIMER.targetItem());
+		chat(client, prefix().append(new TranslatableText("blockspeedrun.chat.run_ended",
+				colored(new LiteralText(target == null ? TIMER.targetItem() : itemName(target)), Formatting.WHITE),
+				colored(new LiteralText(TimeFormat.format(TIMER.igtMillis())), Formatting.GREEN),
+				colored(new LiteralText(TimeFormat.format(TIMER.rtaMillis())), Formatting.AQUA))));
+		TIMER.reset();
+		ModConfig config = ModConfig.get();
+		if (!config.recapWorldRecords && config.recapTopPlaces() == 0) {
+			chat(client, prefix().append(new TranslatableText("blockspeedrun.chat.recap_off")));
+			return;
+		}
+		showRecap(client, null);
+	}
+
+	/**
+	 * Tells the player which items they picked up in record time during the run that just ended, once
+	 * the current records have loaded. {@code finishedItem} is the item the run was for, or null if
+	 * the player gave up.
+	 */
+	private static void showRecap(MinecraftClient client, String finishedItem) {
+		ModConfig config = ModConfig.get();
+		boolean worldRecords = config.recapWorldRecords;
+		int topPlaces = config.recapTopPlaces();
+		if (!worldRecords && topPlaces == 0) return;
+		List<RunRecap.Pickup> pickups = new ArrayList<>(obtained.values());
+		String seedType = "set".equals(TIMER.seedType()) ? "set" : "random";
+		int number = ++recapNumber;
+		BlockSpeedRunApi.items().whenComplete((list, error) -> Game.runOnMainThread(client, () -> {
+			// Never during another run: it would distract the player.
+			if (number != recapNumber) return;
+			if (error != null || !BlockSpeedRunApi.itemsLoaded()) {
+				chat(client, prefix().append(new TranslatableText("blockspeedrun.recap.offline", config.baseUrl())));
+				return;
+			}
+			RunRecap recap = RunRecap.of(pickups, BlockSpeedRunApi::itemFor, seedType, finishedItem, worldRecords, topPlaces);
+			Text board = new TranslatableText("blockspeedrun.picker.seed." + seedType);
+			if (!recap.worldRecords.isEmpty()) {
+				chat(client, prefix().append(new TranslatableText("blockspeedrun.recap.world_records", board, recapItems(recap.worldRecords, seedType, false))));
+			}
+			if (!recap.firstRuns.isEmpty()) {
+				chat(client, prefix().append(new TranslatableText("blockspeedrun.recap.first_runs", board, recapItems(recap.firstRuns, seedType, false))));
+			}
+			if (!recap.topTimes.isEmpty()) {
+				chat(client, prefix().append(new TranslatableText("blockspeedrun.recap.top_times", topPlaces, board, recapItems(recap.topTimes, seedType, true))));
+			}
+			if (recap.isEmpty()) {
+				chat(client, prefix().append(new TranslatableText(finishedItem == null ? "blockspeedrun.recap.nothing_ended" : "blockspeedrun.recap.nothing", board)));
+			}
+		}));
+	}
+
+	/** The items with their times, separated by commas. */
+	private static Text recapItems(List<RunRecap.Entry> entries, String seedType, boolean places) {
+		Text items = new LiteralText("");
+		for (RunRecap.Entry entry : entries) {
+			if (entry != entries.get(0)) items.append(colored(new LiteralText(", "), Formatting.GRAY));
+			items.append(recapItem(entry, seedType, places));
+		}
+		return items;
+	}
+
+	/** One item with its time, and its place or the record it beat. Click it to submit the run. */
+	private static Text recapItem(RunRecap.Entry entry, String seedType, boolean places) {
+		ItemStack stack = targetItem(entry.pickup.itemId);
+		Text text = new LiteralText("");
+		if (places) text.append(colored(new LiteralText("#" + entry.place + " "), Formatting.GOLD));
+		text.append(colored(new LiteralText(stack == null ? entry.site.name : itemName(stack)), Formatting.WHITE));
+		text.append(colored(new LiteralText(" " + TimeFormat.format(entry.pickup.igtMs)), Formatting.GREEN));
+		if (!places && entry.record != null) {
+			text.append(new LiteralText(" ")).append(colored(new TranslatableText("blockspeedrun.recap.was", entry.record.time), Formatting.GRAY));
+		}
+		String url = BlockSpeedRunApi.submitUrl(entry.site.id, seedType);
+		String hover = new TranslatableText("blockspeedrun.recap.times", TimeFormat.format(entry.pickup.igtMs), TimeFormat.format(entry.pickup.rtaMs)).asUnformattedString()
+				+ "\n" + (entry.record == null ? new TranslatableText("blockspeedrun.recap.no_record")
+						: new TranslatableText("blockspeedrun.recap.record", entry.record.time, entry.record.player)).asUnformattedString()
+				+ "\n" + new TranslatableText("blockspeedrun.recap.submit").asUnformattedString();
+		text.getStyle().setClickEvent(Game.openUrl(url)).setHoverEvent(Game.showText(hover));
+		return text;
 	}
 
 	public static String itemName(ItemStack item) {

@@ -50,7 +50,8 @@ public class TargetPickerScreen extends Screen implements IdentifiableBooleanCon
 	private static final int PANEL = 0xA0000000;
 
 	// Button ids.
-	private static final int FILTER = 0, SEED = 1, VIEW = 2, RACE = 3, CLEAR = 4, WEBSITE = 5, DISCORD = 6, DONE = 7, POSITION = 8;
+	private static final int FILTER = 0, SEED = 1, VIEW = 2, RACE = 3, CLEAR = 4, WEBSITE = 5, DISCORD = 6, DONE = 7, POSITION = 8,
+			RECAP_RECORDS = 9, RECAP_TOP = 10;
 
 	private enum Filter { ALL, ON_SITE, HAS_WR }
 
@@ -66,6 +67,8 @@ public class TargetPickerScreen extends Screen implements IdentifiableBooleanCon
 	private ButtonWidget seedButton;
 	private ButtonWidget viewButton;
 	private ButtonWidget positionButton;
+	private ButtonWidget recapRecordsButton;
+	private ButtonWidget recapTopButton;
 	private ButtonWidget raceButton;
 	private int searchX, searchY;
 
@@ -118,7 +121,7 @@ public class TargetPickerScreen extends Screen implements IdentifiableBooleanCon
 		panelX = half + 4;
 		panelW = width - margin - panelX;
 		int top = 22;
-		int bottom = height - 30;
+		int bottom = height - 54;
 
 		String previous = search == null ? "" : search.getText();
 		// The box draws its border outside its own bounds.
@@ -144,6 +147,12 @@ public class TargetPickerScreen extends Screen implements IdentifiableBooleanCon
 		int bw = Math.min(120, (width - margin * 2 - (count - 1) * 4) / count);
 		int bx = (width - (bw * count + (count - 1) * 4)) / 2;
 		int by = height - 26;
+		// Above the other buttons: what chat says once a run is over.
+		int rw = Math.min(182, (width - margin * 2 - 4) / 2);
+		int rx = width / 2 - rw - 2;
+		int ry = by - 24;
+		recapRecordsButton = button(RECAP_RECORDS, rx, ry, rw, recapRecordsLabel());
+		recapTopButton = button(RECAP_TOP, rx + rw + 4, ry, rw, recapTopLabel());
 		// Top right, beside the title: moves the timer to the next corner of the screen.
 		int pw = 104;
 		int px = width - margin - pw;
@@ -207,6 +216,16 @@ public class TargetPickerScreen extends Screen implements IdentifiableBooleanCon
 				ModConfig.get().nextHudPosition();
 				ModConfig.save();
 				positionButton.message = positionLabel();
+				break;
+			case RECAP_RECORDS:
+				ModConfig.get().recapWorldRecords = !ModConfig.get().recapWorldRecords;
+				ModConfig.save();
+				recapRecordsButton.message = recapRecordsLabel();
+				break;
+			case RECAP_TOP:
+				ModConfig.get().nextRecapTopPlaces();
+				ModConfig.save();
+				recapTopButton.message = recapTopLabel();
 				break;
 			case DONE:
 				close();
@@ -642,6 +661,14 @@ public class TargetPickerScreen extends Screen implements IdentifiableBooleanCon
 
 	private String positionLabel() {
 		return I18n.translate("blockspeedrun.picker.position." + ModConfig.get().hudPosition());
+	}
+
+	private String recapRecordsLabel() {
+		return I18n.translate("blockspeedrun.picker.recap_records." + (ModConfig.get().recapWorldRecords ? "on" : "off"));
+	}
+
+	private String recapTopLabel() {
+		return I18n.translate("blockspeedrun.picker.recap_top." + ModConfig.get().recapTopPlaces());
 	}
 
 	private String viewLabel() {
