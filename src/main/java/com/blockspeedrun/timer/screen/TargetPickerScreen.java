@@ -262,6 +262,7 @@ public class TargetPickerScreen extends Screen {
 		config.targetItem = itemId(selected);
 		config.seedType = seedType;
 		ModConfig.save();
+		BlockSpeedRunClient.onTargetPicked(minecraft);
 	}
 
 	private void clearTarget() {
@@ -496,14 +497,14 @@ public class TargetPickerScreen extends Screen {
 		String name = BlockSpeedRunClient.itemName(item).getString();
 		Draw.text(font, name, x0 + 44, top + 4, WHITE, true);
 		String id = itemId(item);
-		boolean isTarget = id.equals(ItemIds.toGame(config.targetItem));
+		String label = BlockSpeedRunClient.targetLabel(item);
 		// World record, top right.
 		ApiModels.Leaderboard b = board;
 		ApiModels.Run wr = b == null ? null : b.worldRecord;
 		String by = wr == null ? "" : I18n.get("blockspeedrun.picker.by", wr.player);
 		int subMax = x1 - 6 - (wr == null ? 0 : font.width(by) + 6) - (x0 + 44);
-		String sub = isTarget ? I18n.get("blockspeedrun.picker.is_target") : trim(id, subMax);
-		Draw.text(font, sub, x0 + 44, top + 18, isTarget ? GREEN : DARK, false);
+		String sub = label != null ? I18n.get(label) : trim(id, subMax);
+		Draw.text(font, sub, x0 + 44, top + 18, label != null ? GREEN : DARK, false);
 		if (wr != null) {
 			String time = TimeFormat.format(wr.timeMs);
 			int right = x1 - 6;
