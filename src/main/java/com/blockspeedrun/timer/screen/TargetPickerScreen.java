@@ -261,6 +261,7 @@ public class TargetPickerScreen extends Screen {
 		config.targetItem = itemId(selected);
 		config.seedType = seedType;
 		ModConfig.save();
+		BlockSpeedRunClient.onTargetPicked(minecraft);
 	}
 
 	private void clearTarget() {
@@ -498,14 +499,14 @@ public class TargetPickerScreen extends Screen {
 		Component name = BlockSpeedRunClient.itemName(item);
 		g.drawString(font, name, x0 + 44, top + 4, WHITE, true);
 		String id = itemId(item);
-		boolean isTarget = id.equals(ItemIds.toGame(config.targetItem));
+		String label = BlockSpeedRunClient.targetLabel(item);
 		// World record, top right.
 		ApiModels.Leaderboard b = board;
 		ApiModels.Run wr = b == null ? null : b.worldRecord;
 		Component by = wr == null ? Component.empty() : Component.translatable("blockspeedrun.picker.by", wr.player);
 		int subMax = x1 - 6 - (wr == null ? 0 : font.width(by) + 6) - (x0 + 44);
-		Component sub = isTarget
-				? Component.translatable("blockspeedrun.picker.is_target").withStyle(s -> s.withColor(GREEN))
+		Component sub = label != null
+				? Component.translatable(label).withStyle(s -> s.withColor(GREEN))
 				: Component.literal(trim(id, subMax)).withStyle(s -> s.withColor(DARK));
 		g.drawString(font, sub, x0 + 44, top + 18, WHITE, false);
 		if (wr != null) {

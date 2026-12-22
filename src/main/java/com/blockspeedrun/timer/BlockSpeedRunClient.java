@@ -31,6 +31,7 @@ import org.slf4j.LoggerFactory;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -55,6 +56,8 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 	private static final double MIN_MOVE = 0.001;
 
 	public static final SpeedrunTimer TIMER = new SpeedrunTimer();
+	/** Every item that has been in the player's inventory since the run was armed. */
+	private static final Set<Item> obtained = new HashSet<>();
 
 	private static KeyMapping openMenuKey;
 	private static KeyMapping restartKey;
@@ -147,6 +150,7 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		if (worldSeenAt != 0 && !client.isPaused() && hasMoved(player)) startSetSeedRun(client, "movement");
 
 		TIMER.setPaused(client.isPaused());
+		recordObtained(client.player);
 		finishIfObtained(client);
 	}
 
@@ -157,6 +161,51 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		if (target == null || !hasItem(client.player, target)) return;
 		TIMER.finish();
 		announceFinish(client, target);
+	}
+
+	/** Remembers what the player has had during the run, so it can't switch to an item they already got. */
+	private static void recordObtained(Player player) {
+		if (!TIMER.inProgress()) return;
+		Inventory inventory = player.getInventory();
+		for (int i = 0; i < inventory.getContainerSize(); i++) {
+			obtained.add(inventory.getItem(i).getItem());
+		}
+	}
+
+	/**
+	 * Called when the player picks an item in the picker. A run in progress switches to it and its
+	 * clocks carry on, unless the item was already obtained during the run: getting it again would
+	 * end the run too late. Then, or when the run in this world is over, the item is for the next world.
+	 */
+	public static void onTargetPicked(Minecraft client) {
+		if (client.player == null || client.level == null) return;
+		ModConfig config = ModConfig.get();
+		Item target = config.hasTarget() ? targetItem(config.targetItem) : null;
+		if (target == null) return;
+		// Either item may have arrived since the last tick.
+		recordObtained(client.player);
+		finishIfObtained(client);
+		boolean switching = target != targetItem(TIMER.targetItem());
+		if (TIMER.state() == SpeedrunTimer.State.FINISHED) {
+			if (switching) chat(client, prefix().append(Component.translatable("blockspeedrun.chat.run_over", itemName(target))));
+			return;
+		}
+		if (!TIMER.inProgress()) return;
+		if (switching && obtained.contains(target)) {
+			chat(client, prefix().append(Component.translatable("blockspeedrun.chat.already_got", itemName(target))));
+			return;
+		}
+		TIMER.retarget(config.targetItem, config.seedType);
+		if (switching) chat(client, prefix().append(Component.translatable("blockspeedrun.chat.switched", itemName(target))));
+	}
+
+	/** The text key for what the item is to the player: the current target, the next world's, or null for neither. */
+	public static String targetLabel(Item item) {
+		Item current = TIMER.state() == SpeedrunTimer.State.IDLE ? null : targetItem(TIMER.targetItem());
+		if (TIMER.inProgress() && item == current) return "blockspeedrun.picker.is_target";
+		ModConfig config = ModConfig.get();
+		if (!config.hasTarget() || item != targetItem(config.targetItem)) return null;
+		return current == null || item == current ? "blockspeedrun.picker.is_target" : "blockspeedrun.picker.is_next_target";
 	}
 
 	/** Called for each frame that shows the world, without the loading screen. */
@@ -273,6 +322,7 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 			TIMER.reset();
 			return;
 		}
+		obtained.clear();
 		TIMER.arm(config.targetItem, config.seedType, onWorldLoad);
 		startIfWorldSeen();
 		BlockSpeedRunApi.items();
