@@ -22,7 +22,9 @@ import org.lwjgl.input.Keyboard;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 public class BlockSpeedRunClient implements ClientModInitializer {
 	public static final String MOD_ID = "blockspeedrun";
@@ -43,6 +45,8 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 	private static final double MIN_MOVE = 0.001;
 
 	public static final SpeedrunTimer TIMER = new SpeedrunTimer();
+	/** The ids of every item that has been in the player's inventory since the run was armed. */
+	private static final Set<String> obtained = new HashSet<>();
 
 	private static KeyBinding openMenuKey;
 	private static KeyBinding restartKey;
@@ -127,6 +131,7 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		if (worldSeenAt != 0 && !client.isPaused() && hasMoved(player)) startSetSeedRun(client, "movement");
 
 		TIMER.setPaused(client.isPaused());
+		recordObtained(Game.player(client));
 		finishIfObtained(client);
 	}
 
@@ -137,6 +142,51 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		if (target == null || !hasItem(Game.player(client), target)) return;
 		TIMER.finish();
 		announceFinish(client, target);
+	}
+
+	/** Remembers what the player has had during the run, so it can't switch to an item they already got. */
+	private static void recordObtained(PlayerEntity player) {
+		if (!TIMER.inProgress()) return;
+		PlayerInventory inventory = player.inventory;
+		for (int i = 0; i < inventory.getInvSize(); i++) {
+			ItemStack stack = inventory.getInvStack(i);
+			if (!Game.isEmpty(stack)) obtained.add(ItemIds.of(stack));
+		}
+	}
+
+	/**
+	 * Called when the player picks an item in the picker. A run in progress switches to it and its
+	 * clocks carry on, unless the item was already obtained during the run: getting it again would
+	 * end the run too late. Then, or when the run in this world is over, the item is for the next world.
+	 */
+	public static void onTargetPicked(MinecraftClient client) {
+		if (Game.player(client) == null || client.world == null) return;
+		ModConfig config = ModConfig.get();
+		ItemStack target = config.hasTarget() ? targetItem(config.targetItem) : null;
+		if (target == null) return;
+		// Either item may have arrived since the last tick.
+		recordObtained(Game.player(client));
+		finishIfObtained(client);
+		boolean switching = !config.targetItem.equals(TIMER.targetItem());
+		if (TIMER.state() == SpeedrunTimer.State.FINISHED) {
+			if (switching) chat(client, prefix().append(new TranslatableText("blockspeedrun.chat.run_over", itemName(target))));
+			return;
+		}
+		if (!TIMER.inProgress()) return;
+		if (switching && obtained.contains(ItemIds.of(target))) {
+			chat(client, prefix().append(new TranslatableText("blockspeedrun.chat.already_got", itemName(target))));
+			return;
+		}
+		TIMER.retarget(config.targetItem, config.seedType);
+		if (switching) chat(client, prefix().append(new TranslatableText("blockspeedrun.chat.switched", itemName(target))));
+	}
+
+	/** The text key for what the item is to the player: the current target, the next world's, or null for neither. */
+	public static String targetLabel(String id) {
+		String current = TIMER.state() == SpeedrunTimer.State.IDLE ? "" : TIMER.targetItem();
+		if (TIMER.inProgress() && id.equals(current)) return "blockspeedrun.picker.is_target";
+		if (!id.equals(ModConfig.get().targetItem)) return null;
+		return current.isEmpty() || id.equals(current) ? "blockspeedrun.picker.is_target" : "blockspeedrun.picker.is_next_target";
 	}
 
 	/** Called for each frame that shows the world, without the loading screen. */
@@ -271,6 +321,7 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 			TIMER.reset();
 			return;
 		}
+		obtained.clear();
 		TIMER.arm(config.targetItem, config.seedType, onWorldLoad);
 		startIfWorldSeen();
 		BlockSpeedRunApi.items();

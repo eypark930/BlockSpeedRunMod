@@ -24,6 +24,8 @@ Both clocks start together. When depends on the seed box on the Create New World
 | **RTA** (real time) | Never, until you get the item |
 | **IGT** (in-game time) | While the game is paused (pause menu, or an unfocused window with pause-on-lost-focus) |
 
+To change the item mid-run, press **B** and pick another one: the run switches to it and the clocks keep going. That doesn't work for an item you've already had in your inventory during the run, or once the run in that world is over; the item is then your target from the next world.
+
 Only a **new** world starts the timer: rejoining an old singleplayer world doesn't. On a server, joining a world younger than 30 seconds starts it. If you already have the item when you join, it doesn't start, except in a new Set Seed world, where the run ends at 0.001. Leaving the world mid-run abandons it. A **Restart timer** key (unbound by default, see Options > Controls > BlockSpeedRun) resets the run on the spot; it starts again on your next input or movement.
 
 ## Leaderboards in game
