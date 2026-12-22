@@ -8,6 +8,7 @@
 		"GameRendererMixin",
 		"GuiMixin",
 		"KeyMappingMixin",
+		"LocalPlayerMixin",
 		"MinecraftMixin",
 		"MouseHandlerMixin",
 		"TitleScreenMixin"
