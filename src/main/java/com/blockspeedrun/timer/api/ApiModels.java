@@ -34,6 +34,8 @@ public final class ApiModels {
 		public String time;
 		public String player;
 		public int runs;
+		/** The board's ten best times, fastest first. Null from a site that doesn't send them yet. */
+		public List<Long> topTimes;
 	}
 
 	public static final class Records {
