@@ -28,6 +28,17 @@ To change the item mid-run, press **B** and pick another one: the run switches t
 
 Only a **new** world starts the timer: rejoining an old singleplayer world doesn't. On a server, joining a world younger than 30 seconds starts it. If you already have the item when you join, it doesn't start, except in a new Set Seed world, where the run ends at 0.001. Leaving the world mid-run abandons it. A **Restart timer** key (unbound by default, see Options > Controls > BlockSpeedRun) resets the run on the spot; it starts again on your next input or movement.
 
+## The recap
+
+Once a run is over, chat tells you how the other items you picked up along the way compare with their own leaderboards. Nothing is said during the run, so it can't distract you. It has two parts, each with its own button at the bottom of the picker:
+
+- **Recap world records:** items you got faster than their world record, and items nobody has a run for yet.
+- **Recap top times:** items with a time in the top 5 or top 10, with the place it would take. World records are listed here too if the first part is off.
+
+Each item's time is its IGT from the start of the run until it was first in your inventory. Point at an item to see its RTA too, and click it to submit the run. Items you had before the run don't count. The recap uses the board you picked, Random Seed or Set Seed, like the submit link does.
+
+Giving up on a run? Type `/endcurrentrun` in chat to end it and get its recap. It works without cheats and on servers. Leaving the world or restarting the timer mid-run doesn't show one.
+
 ## Leaderboards in game
 
 The picker shows, for the selected item and seed type (Random Seed / Set Seed):
@@ -54,6 +65,8 @@ All of it comes from the website's read-only API (`/api/v1/items`, `/api/v1/lead
 | `hudOffsetX` | `0` | How many pixels to move the timer from its corner towards the middle, sideways. Useful if another mod's timer is in the same corner |
 | `hudOffsetY` | `0` | The same, up or down |
 | `showWorldRecordInHud` | `true` | Show the world record under the timer |
+| `recapWorldRecords` | `true` | After a run, list the other items you got in world record time (set from the picker) |
+| `recapTopPlaces` | `5` | After a run, list the items with a time in the top `5` or `10`; `0` for off (set from the picker) |
 
 ## Help and feedback
 
