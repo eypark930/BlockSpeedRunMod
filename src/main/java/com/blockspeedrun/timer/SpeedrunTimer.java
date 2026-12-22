@@ -56,6 +56,18 @@ public final class SpeedrunTimer {
 		igtTicking = false;
 	}
 
+	/** True from when a run is armed until it ends. */
+	public boolean inProgress() {
+		return state == State.READY || state == State.RUNNING;
+	}
+
+	/** Switches the run in progress to another item. The clocks carry on. */
+	public void retarget(String item, String seed) {
+		if (!inProgress()) return;
+		targetItem = item;
+		seedType = seed;
+	}
+
 	/** Starts both clocks as of the given System.nanoTime(), if the timer is armed. */
 	public void start(long at) {
 		if (state != State.READY) return;
