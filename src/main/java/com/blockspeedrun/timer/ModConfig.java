@@ -30,6 +30,10 @@ public final class ModConfig {
 	public int hudOffsetY = 0;
 	/** Show the world record under the timer while racing. */
 	public boolean showWorldRecordInHud = true;
+	/** After a run, list the other items picked up faster than their world record. */
+	public boolean recapWorldRecords = true;
+	/** After a run, list the items picked up with a time in the top this many: 5 or 10, or 0 for off. */
+	public int recapTopPlaces = 5;
 
 	public static ModConfig get() {
 		return instance;
@@ -76,6 +80,17 @@ public final class ModConfig {
 				return;
 			}
 		}
+	}
+
+	/** How many places the recap's top times go down to: 0 (off), 5 or 10, whatever number is in the file. */
+	public int recapTopPlaces() {
+		return recapTopPlaces <= 0 ? 0 : recapTopPlaces <= 5 ? 5 : 10;
+	}
+
+	/** Goes through off, top 5 and top 10. */
+	public void nextRecapTopPlaces() {
+		int current = recapTopPlaces();
+		recapTopPlaces = current == 0 ? 5 : current == 5 ? 10 : 0;
 	}
 
 	public boolean hasTarget() {
