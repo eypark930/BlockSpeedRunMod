@@ -4,6 +4,7 @@
 	"compatibilityLevel": "JAVA_8",
 	"client": [
 		"ClientPlayNetworkHandlerMixin",
+		"ClientPlayerEntityMixin",
 		"CreateWorldScreenMixin",
 		"GameRendererMixin",
 		"InGameHudMixin",
