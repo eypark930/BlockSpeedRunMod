@@ -113,7 +113,7 @@ public class TargetPickerScreen extends Screen {
 		panelX = half + 4;
 		panelW = width - margin - panelX;
 		int top = 22;
-		int bottom = height - 30;
+		int bottom = height - 54;
 
 		String previous = search == null ? "" : search.getValue();
 		search = new EditBox(font, gridX, top, gridW - 74, 18, I18n.get("blockspeedrun.picker.search"));
@@ -168,6 +168,20 @@ public class TargetPickerScreen extends Screen {
 		int bw = Math.min(120, (width - margin * 2 - (buttons - 1) * 4) / buttons);
 		int bx = (width - (bw * buttons + (buttons - 1) * 4)) / 2;
 		int by = height - 26;
+		// Above the other buttons: what chat says once a run is over.
+		int rw = Math.min(182, (width - margin * 2 - 4) / 2);
+		int rx = width / 2 - rw - 2;
+		int ry = by - 24;
+		addButton(new Button(rx, ry, rw, 20, recapRecordsLabel(), b -> {
+			ModConfig.get().recapWorldRecords = !ModConfig.get().recapWorldRecords;
+			ModConfig.save();
+			b.setMessage(recapRecordsLabel());
+		}));
+		addButton(new Button(rx + rw + 4, ry, rw, 20, recapTopLabel(), b -> {
+			ModConfig.get().nextRecapTopPlaces();
+			ModConfig.save();
+			b.setMessage(recapTopLabel());
+		}));
 		raceButton = addButton(new Button(bx, by, bw, 20, I18n.get("blockspeedrun.picker.race"), b -> setTarget()));
 		addButton(new Button(bx + (bw + 4), by, bw, 20, I18n.get("blockspeedrun.picker.clear"), b -> clearTarget()));
 		websiteButton = addButton(new Button(bx + (bw + 4) * 2, by, bw, 20, I18n.get("blockspeedrun.picker.website"), b -> openWebsite()));
@@ -579,6 +593,14 @@ public class TargetPickerScreen extends Screen {
 
 	private String positionLabel() {
 		return I18n.get("blockspeedrun.picker.position." + ModConfig.get().hudPosition());
+	}
+
+	private String recapRecordsLabel() {
+		return I18n.get("blockspeedrun.picker.recap_records." + (ModConfig.get().recapWorldRecords ? "on" : "off"));
+	}
+
+	private String recapTopLabel() {
+		return I18n.get("blockspeedrun.picker.recap_top." + ModConfig.get().recapTopPlaces());
 	}
 
 	private String viewLabel() {
