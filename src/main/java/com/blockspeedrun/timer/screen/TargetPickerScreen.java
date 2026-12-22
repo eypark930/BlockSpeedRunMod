@@ -106,7 +106,7 @@ public class TargetPickerScreen extends Screen {
 		panelX = half + 4;
 		panelW = width - margin - panelX;
 		int top = 22;
-		int bottom = height - 30;
+		int bottom = height - 54;
 
 		String previous = search == null ? "" : search.getValue();
 		search = new EditBox(font, gridX, top, gridW - 74, 18, Component.translatable("blockspeedrun.picker.search"));
@@ -162,6 +162,20 @@ public class TargetPickerScreen extends Screen {
 		int bw = Math.min(120, (width - margin * 2 - (buttons - 1) * 4) / buttons);
 		int bx = (width - (bw * buttons + (buttons - 1) * 4)) / 2;
 		int by = height - 26;
+		// Above the other buttons: what chat says once a run is over.
+		int rw = Math.min(182, (width - margin * 2 - 4) / 2);
+		int rx = width / 2 - rw - 2;
+		int ry = by - 24;
+		addRenderableWidget(Button.builder(recapRecordsLabel(), b -> {
+			ModConfig.get().recapWorldRecords = !ModConfig.get().recapWorldRecords;
+			ModConfig.save();
+			b.setMessage(recapRecordsLabel());
+		}).bounds(rx, ry, rw, 20).build());
+		addRenderableWidget(Button.builder(recapTopLabel(), b -> {
+			ModConfig.get().nextRecapTopPlaces();
+			ModConfig.save();
+			b.setMessage(recapTopLabel());
+		}).bounds(rx + rw + 4, ry, rw, 20).build());
 		raceButton = addRenderableWidget(Button.builder(Component.translatable("blockspeedrun.picker.race"), b -> setTarget())
 				.bounds(bx, by, bw, 20).build());
 		addRenderableWidget(Button.builder(Component.translatable("blockspeedrun.picker.clear"), b -> clearTarget())
@@ -582,6 +596,14 @@ public class TargetPickerScreen extends Screen {
 
 	private Component positionLabel() {
 		return Component.translatable("blockspeedrun.picker.position." + ModConfig.get().hudPosition());
+	}
+
+	private Component recapRecordsLabel() {
+		return Component.translatable("blockspeedrun.picker.recap_records." + (ModConfig.get().recapWorldRecords ? "on" : "off"));
+	}
+
+	private Component recapTopLabel() {
+		return Component.translatable("blockspeedrun.picker.recap_top." + ModConfig.get().recapTopPlaces());
 	}
 
 	private Component viewLabel() {
