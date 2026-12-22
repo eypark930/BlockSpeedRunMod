@@ -21,4 +21,10 @@ public abstract class ClientPacketListenerMixin {
 	private void blockspeedrun$onInventory(ClientboundContainerSetContentPacket packet, CallbackInfo ci) {
 		if (packet.containerId() == 0) BlockSpeedRunClient.onInventorySynced();
 	}
+
+	/** The mod's own command works in every world, whatever the server allows, so the server doesn't get it. */
+	@Inject(method = "sendCommand", at = @At("HEAD"), cancellable = true)
+	private void blockspeedrun$onCommand(String command, CallbackInfo ci) {
+		if (BlockSpeedRunClient.onCommand(command)) ci.cancel();
+	}
 }
