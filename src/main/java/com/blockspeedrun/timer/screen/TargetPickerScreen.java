@@ -299,6 +299,7 @@ public class TargetPickerScreen extends Screen implements IdentifiableBooleanCon
 		config.targetItem = itemId(selected);
 		config.seedType = seedType;
 		ModConfig.save();
+		BlockSpeedRunClient.onTargetPicked(client);
 	}
 
 	private void clearTarget() {
@@ -561,14 +562,14 @@ public class TargetPickerScreen extends Screen implements IdentifiableBooleanCon
 		String name = BlockSpeedRunClient.itemName(item);
 		Draw.text(textRenderer, name, x0 + 44, top + 4, WHITE, true);
 		String id = itemId(item);
-		boolean isTarget = id.equals(config.targetItem);
+		String label = BlockSpeedRunClient.targetLabel(id);
 		// World record, top right.
 		ApiModels.Leaderboard b = board;
 		ApiModels.Run wr = b == null ? null : b.worldRecord;
 		String by = wr == null ? "" : I18n.translate("blockspeedrun.picker.by", wr.player);
 		int subMax = x1 - 6 - (wr == null ? 0 : textRenderer.getStringWidth(by) + 6) - (x0 + 44);
-		String sub = isTarget ? I18n.translate("blockspeedrun.picker.is_target") : trim(id, subMax);
-		Draw.text(textRenderer, sub, x0 + 44, top + 18, isTarget ? GREEN : DARK, false);
+		String sub = label != null ? I18n.translate(label) : trim(id, subMax);
+		Draw.text(textRenderer, sub, x0 + 44, top + 18, label != null ? GREEN : DARK, false);
 		if (wr != null) {
 			String time = TimeFormat.format(wr.timeMs);
 			int right = x1 - 6;
