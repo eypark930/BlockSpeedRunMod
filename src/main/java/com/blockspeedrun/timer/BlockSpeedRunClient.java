@@ -283,7 +283,11 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 
 	/** Called when a new singleplayer world is created. */
 	public static void onWorldCreated() {
-		String seed = seedBox != null ? seedBox : atumSeed();
+		String seed = seedBox;
+		if (seed == null) {
+			seed = atumSeed();
+			if (seed != null) CustomSpawn.choose(isSetSeed(seed), CustomSpawn.Fields.forAtum());
+		}
 		seedBox = null;
 		seedLeftEmpty = seed != null && !isSetSeed(seed);
 		worldCreatedAt = System.nanoTime();
