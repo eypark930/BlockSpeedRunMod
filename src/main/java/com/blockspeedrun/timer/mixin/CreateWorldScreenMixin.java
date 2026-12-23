@@ -1,25 +1,97 @@
 package com.blockspeedrun.timer.mixin;
 
 import com.blockspeedrun.timer.BlockSpeedRunClient;
+import com.blockspeedrun.timer.CustomSpawn;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.worldselection.CreateWorldScreen;
+import net.minecraft.client.resources.language.I18n;
+import net.minecraft.network.chat.Component;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import java.util.function.Consumer;
+
 /**
  * Reads the seed box as the world is created: the world itself only keeps the resulting number.
  * Re-Create fills the box with the old world's seed, so that counts as a set seed.
+ * Also adds the boxes for a set seed world's spawn to More World Options.
  */
 @Mixin(CreateWorldScreen.class)
-public abstract class CreateWorldScreenMixin {
+public abstract class CreateWorldScreenMixin extends Screen {
 	@Shadow
 	private EditBox seedEdit;
+	@Shadow
+	private boolean displayOptions;
+
+	@Unique
+	private final CustomSpawn.Fields blockspeedrun$spawnFields = new CustomSpawn.Fields();
+	@Unique
+	private EditBox blockspeedrun$spawnX;
+	@Unique
+	private EditBox blockspeedrun$spawnZ;
+
+	private CreateWorldScreenMixin(Component title) {
+		super(title);
+	}
+
+	@Inject(method = "init", at = @At("TAIL"))
+	private void blockspeedrun$addSpawnBoxes(CallbackInfo ci) {
+		CustomSpawn.Fields fields = blockspeedrun$spawnFields;
+		blockspeedrun$spawnX = blockspeedrun$spawnBox(width / 2 - 154, 187, 74, I18n.get("blockspeedrun.spawn.x"), fields.x, text -> fields.x = text);
+		blockspeedrun$spawnZ = blockspeedrun$spawnBox(width / 2 + 80, 187, 74, I18n.get("blockspeedrun.spawn.z"), fields.z, text -> fields.z = text);
+		blockspeedrun$updateSpawnBoxes();
+	}
+
+	@Unique
+	private EditBox blockspeedrun$spawnBox(int x, int y, int width, String name, String saved, Consumer<String> save) {
+		EditBox box = new EditBox(font, x, y, width, 20, name);
+		box.setFilter(CustomSpawn::isAllowed);
+		box.setResponder(text -> {
+			save.accept(text);
+			box.setSuggestion(text.isEmpty() ? name : null);
+		});
+		box.setValue(saved);
+		box.setSuggestion(saved.isEmpty() ? name : null);
+		children.add(box);
+		return box;
+	}
+
+	/** Shows the boxes with the other world options. There is nothing to type in until the seed box is filled in. */
+	@Inject(method = {"tick", "setDisplayOptions"}, at = @At("TAIL"))
+	private void blockspeedrun$onChange(CallbackInfo ci) {
+		blockspeedrun$updateSpawnBoxes();
+	}
+
+	@Unique
+	private void blockspeedrun$updateSpawnBoxes() {
+		if (blockspeedrun$spawnX == null || blockspeedrun$spawnZ == null) return; // the screen is still being set up
+		boolean setSeed = BlockSpeedRunClient.isSetSeed(seedEdit.getValue());
+		for (EditBox box : new EditBox[] {blockspeedrun$spawnX, blockspeedrun$spawnZ}) {
+			box.setVisible(displayOptions);
+			box.setEditable(setSeed);
+			box.active = setSeed;
+		}
+	}
+
+	@Inject(method = "render", at = @At("TAIL"))
+	private void blockspeedrun$drawSpawnBoxes(int mouseX, int mouseY, float delta, CallbackInfo ci) {
+		if (!displayOptions) return;
+		blockspeedrun$spawnX.render(mouseX, mouseY, delta);
+		blockspeedrun$spawnZ.render(mouseX, mouseY, delta);
+		if (blockspeedrun$spawnX.isMouseOver(mouseX, mouseY) || blockspeedrun$spawnZ.isMouseOver(mouseX, mouseY)) {
+			renderTooltip(font.split(I18n.get("blockspeedrun.spawn.tooltip"), 200), mouseX, mouseY);
+		}
+	}
 
 	@Inject(method = "onCreate", at = @At("HEAD"))
 	private void blockspeedrun$onCreate(CallbackInfo ci) {
-		BlockSpeedRunClient.onSeedChosen(seedEdit.getValue());
+		String seed = seedEdit.getValue();
+		BlockSpeedRunClient.onSeedChosen(seed);
+		CustomSpawn.choose(BlockSpeedRunClient.isSetSeed(seed), blockspeedrun$spawnFields);
 	}
 }
