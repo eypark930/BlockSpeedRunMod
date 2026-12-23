@@ -1,5 +1,7 @@
 package com.blockspeedrun.timer;
 
+import net.minecraft.advancement.Achievement;
+import net.minecraft.advancement.AchievementsAndCriterions;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.widget.TextFieldWidget;
@@ -45,6 +47,16 @@ public final class Game {
 	public static boolean hasGround(PlayerEntity player, double x, double y, double z) {
 		// method_592 returns a moved copy; offset() would move the player's own box.
 		return !player.world.doesBoxCollide(player, player.boundingBox.method_592(x, y - 0.05, z)).isEmpty();
+	}
+
+	/** The ids of the achievements the server says the player has in this world. */
+	public static List<String> completedAchievements(MinecraftClient client) {
+		List<String> completed = new ArrayList<>();
+		for (Object entry : AchievementsAndCriterions.ACHIEVEMENTS) {
+			Achievement achievement = (Achievement) entry;
+			if (client.field_3805.method_6844().hasAchievement(achievement)) completed.add(achievement.name);
+		}
+		return completed;
 	}
 
 	/** Runs the task on the game's main thread. */
