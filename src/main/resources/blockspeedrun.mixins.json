@@ -10,7 +10,9 @@
 		"KeyMappingMixin",
 		"LocalPlayerMixin",
 		"MinecraftMixin",
+		"MinecraftServerMixin",
 		"MouseHandlerMixin",
+		"PlayerListMixin",
 		"TitleScreenMixin",
 		"ToggleKeyMappingAccessor"
 	],
