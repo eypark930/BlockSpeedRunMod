@@ -322,8 +322,7 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 	public static void onWorldCreated() {
 		String seed = seedBox != null ? seedBox : atumSeed();
 		seedBox = null;
-		// This version picks a random seed for "0" too.
-		seedLeftEmpty = seed != null && (seed.isEmpty() || isZero(seed));
+		seedLeftEmpty = seed != null && !isSetSeed(seed);
 		worldCreatedAt = System.nanoTime();
 	}
 
@@ -342,6 +341,12 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 			LOGGER.warn("Couldn't read Atum's seed, so this run waits for the first input", e);
 			return null;
 		}
+	}
+
+	/** Whether a world created with this in the seed box gets a set seed, not a random one. */
+	public static boolean isSetSeed(String seed) {
+		// This version picks a random seed for "0" too.
+		return !seed.isEmpty() && !isZero(seed);
 	}
 
 	/** Called with the contents of the seed box when a world is created on the Create New World screen. */
