@@ -33,6 +33,6 @@ public abstract class CreateWorldScreenMixin implements CustomSpawn.Screen {
 	private void blockspeedrun$onCreate(CallbackInfo ci) {
 		String seed = getUiState().getSeed();
 		BlockSpeedRunClient.onSeedChosen(seed);
-		CustomSpawn.choose(BlockSpeedRunClient.isSetSeed(seed), blockspeedrun$spawnFields);
+		CustomSpawn.choose(BlockSpeedRunClient.isSetSeed(seed), BlockSpeedRunClient.isAtumRunning() ? CustomSpawn.Fields.forAtum() : blockspeedrun$spawnFields);
 	}
 }
