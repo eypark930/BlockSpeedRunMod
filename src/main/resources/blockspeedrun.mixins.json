@@ -11,13 +11,16 @@
 		"HudMixin",
 		"KeyMappingMixin",
 		"MinecraftMixin",
+		"MinecraftServerMixin",
 		"MouseHandlerMixin",
 		"OptionsMixin",
+		"PlayerListMixin",
 		"SuggestionBoxMixin",
 		"TitleScreenMixin",
 		"ToastManagerAccessor",
 		"ToggleKeyMappingAccessor",
-		"WorldOpenFlowsMixin"
+		"WorldOpenFlowsMixin",
+		"WorldTabMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
