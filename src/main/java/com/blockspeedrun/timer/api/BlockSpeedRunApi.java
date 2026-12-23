@@ -1,5 +1,6 @@
 package com.blockspeedrun.timer.api;
 
+import com.blockspeedrun.timer.Advancements;
 import com.blockspeedrun.timer.BlockSpeedRunClient;
 import com.blockspeedrun.timer.ItemIds;
 import com.blockspeedrun.timer.ModConfig;
@@ -40,11 +41,13 @@ public final class BlockSpeedRunApi {
 	private static final Map<String, Cached<?>> CACHE = new ConcurrentHashMap<>();
 	/** Site items keyed by the website's item id, filled by {@link #items()}. */
 	private static volatile Map<String, ApiModels.Item> itemsById = Map.of();
+	/** Site advancements keyed by the website\'s advancement id. */
+	private static volatile Map<String, ApiModels.Item> advancementsById = Map.of();
 
 	private BlockSpeedRunApi() {
 	}
 
-	/** Every item the site lists, with its world records. */
+	/** Every item and advancement the site lists, with its world records. */
 	public static CompletableFuture<ApiModels.ItemList> items() {
 		return get("/api/v1/items", ApiModels.ItemList.class).thenApply(list -> {
 			Map<String, ApiModels.Item> map = new HashMap<>();
@@ -54,12 +57,18 @@ public final class BlockSpeedRunApi {
 				}
 			}
 			itemsById = map;
+			Map<String, ApiModels.Item> advancements = new HashMap<>();
+			if (list != null && list.advancements != null) {
+				for (ApiModels.Item advancement : list.advancements) advancements.put(advancement.advancementId, advancement);
+			}
+			advancementsById = advancements;
 			return list;
 		});
 	}
 
-	/** The site's entry for an in-game item, once {@link #items()} has loaded; null otherwise. */
+	/** The site's entry for an item or an {@link Advancements} target, once {@link #items()} has loaded; null otherwise. */
 	public static ApiModels.Item itemFor(String itemId) {
+		if (Advancements.isTarget(itemId)) return advancementsById.get(Advancements.siteId(itemId));
 		return itemsById.get(ItemIds.toSite(itemId));
 	}
 
@@ -68,7 +77,8 @@ public final class BlockSpeedRunApi {
 	}
 
 	public static CompletableFuture<ApiModels.Leaderboard> leaderboard(String itemId, String seedType) {
-		return get("/api/v1/leaderboard?limit=100&seed=" + enc(seedType) + "&item=" + enc(ItemIds.toSite(itemId)), ApiModels.Leaderboard.class);
+		String goal = Advancements.isTarget(itemId) ? "&advancement=" + enc(Advancements.siteId(itemId)) : "&item=" + enc(ItemIds.toSite(itemId));
+		return get("/api/v1/leaderboard?limit=100&seed=" + enc(seedType) + goal, ApiModels.Leaderboard.class);
 	}
 
 	public static CompletableFuture<ApiModels.RecentRuns> recent(String seedType) {
