@@ -27,6 +27,10 @@ blockspeedrun.recap.times=IGT %s, RTA %s
 blockspeedrun.recap.record=World record: %s by %s
 blockspeedrun.recap.no_record=No runs yet
 blockspeedrun.recap.submit=Click to submit this run
+blockspeedrun.spawn.x=Spawn X
+blockspeedrun.spawn.z=Spawn Z
+blockspeedrun.spawn.tooltip=Where you spawn, in Set Seed worlds only: type a seed first. A box left blank keeps the world's own spawn. The height is up to the world: you start on top of the highest block there.
+
 blockspeedrun.picker.title=BlockSpeedRun: pick an item to race for
 blockspeedrun.picker.search=Search items
 blockspeedrun.picker.filter.all=All items
