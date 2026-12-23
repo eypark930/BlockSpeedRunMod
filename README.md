@@ -36,6 +36,7 @@ In a Set Seed world you can choose where you start. On the Create New World scre
 - Leave one box blank to keep the world's own X or Z. Leave both blank for the normal spawn.
 - You start in the middle of exactly that block, not at a random spot near it. It's also the world spawn, so compasses point there and you respawn around it.
 - Spawning on water or anything else you sink into or fall off counts as movement, so the timer starts right away.
+- With the Atum mod, fill in the same boxes in Atum's own settings, next to its seed. Every reset on that seed then starts there.
 
 ## The recap
 
