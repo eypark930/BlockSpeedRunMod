@@ -34,6 +34,9 @@ public final class ModConfig {
 	public boolean recapWorldRecords = true;
 	/** After a run, list the items picked up with a time in the top this many: 5 or 10, or 0 for off. */
 	public int recapTopPlaces = 5;
+	/** The spawn for the set seed worlds the Atum mod creates, as typed: whole numbers, or empty for the world's own. */
+	public String atumSpawnX = "";
+	public String atumSpawnZ = "";
 
 	public static ModConfig get() {
 		return instance;
