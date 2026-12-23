@@ -3,6 +3,8 @@
 	"package": "com.blockspeedrun.timer.mixin",
 	"compatibilityLevel": "JAVA_21",
 	"client": [
+		"AtumMixin",
+		"AtumOptionScreenMixin",
 		"ClientLanguageMixin",
 		"ClientPacketListenerMixin",
 		"CreateWorldScreenMixin",
