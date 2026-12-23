@@ -33,18 +33,24 @@ public final class SpawnRow {
 	}
 
 	private static EditBox box(Font font, WorldCreationUiState state, String name, String saved, Consumer<String> save) {
-		EditBox box = new EditBox(font, 0, 0, 100, 20, Component.translatable(name));
+		EditBox box = box(font, 100, name, saved, save);
+		// Only for set seeds, so there is nothing to type in until the seed box is filled in.
+		state.addListener(s -> setEnabled(box, BlockSpeedRunClient.isSetSeed(s.getSeed())));
+		return box;
+	}
+
+	public static void setEnabled(EditBox box, boolean setSeed) {
+		box.setEditable(setSeed);
+		box.active = setSeed;
+	}
+
+	public static EditBox box(Font font, int width, String name, String saved, Consumer<String> save) {
+		EditBox box = new EditBox(font, 0, 0, width, 20, Component.translatable(name));
 		box.setHint(Component.translatable(name));
 		box.setTooltip(Tooltip.create(Component.translatable("blockspeedrun.spawn.tooltip")));
 		box.setFilter(CustomSpawn::isAllowed);
 		box.setValue(saved);
 		box.setResponder(save);
-		// Only for set seeds, so there is nothing to type in until the seed box is filled in.
-		state.addListener(s -> {
-			boolean setSeed = BlockSpeedRunClient.isSetSeed(s.getSeed());
-			box.setEditable(setSeed);
-			box.active = setSeed;
-		});
 		return box;
 	}
 }

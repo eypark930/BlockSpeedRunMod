@@ -322,6 +322,17 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		return WorldOptions.parseSeed(seed).isPresent();
 	}
 
+	/** Whether the Atum mod is creating worlds, on a Create New World screen the player never gets to see. */
+	public static boolean isAtumRunning() {
+		if (!FabricLoader.getInstance().isModLoaded("atum")) return false;
+		try {
+			return Class.forName("me.voidxwalker.autoreset.Atum").getField("isRunning").getBoolean(null);
+		} catch (ReflectiveOperationException | IllegalArgumentException e) {
+			LOGGER.warn("Couldn't tell whether Atum is resetting, so its worlds get the normal spawn", e);
+			return false;
+		}
+	}
+
 	/** Called with the contents of the seed box when a world is created on the Create New World screen. */
 	public static void onSeedChosen(String seed) {
 		seedLeftEmpty = !isSetSeed(seed);
