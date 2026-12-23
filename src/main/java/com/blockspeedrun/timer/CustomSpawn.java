@@ -31,7 +31,7 @@ public final class CustomSpawn {
 	}
 
 	private static Integer parse(String text) {
-		if (!text.matches("-?[0-9]{1,8}")) return null;
+		if (text == null || !text.matches("-?[0-9]{1,8}")) return null;
 		int value = Integer.parseInt(text);
 		return Math.abs(value) <= MAX ? value : null;
 	}
@@ -74,6 +74,36 @@ public final class CustomSpawn {
 	public static final class Fields {
 		public String x = "";
 		public String z = "";
+
+		/**
+		 * What was typed for the worlds the Atum mod creates. Atum opens a new screen for every reset, so
+		 * this is kept in the settings, like Atum keeps its seed.
+		 */
+		public static Fields forAtum() {
+			ModConfig config = ModConfig.get();
+			Fields fields = new Fields();
+			if (parse(config.atumSpawnX) != null) fields.x = config.atumSpawnX;
+			if (parse(config.atumSpawnZ) != null) fields.z = config.atumSpawnZ;
+			return fields;
+		}
+
+		public void saveForAtum() {
+			ModConfig config = ModConfig.get();
+			if (x.equals(config.atumSpawnX) && z.equals(config.atumSpawnZ)) return;
+			config.atumSpawnX = x;
+			config.atumSpawnZ = z;
+			ModConfig.save();
+		}
+
+		/** What the boxes on this new Create New World screen start with. */
+		public static Fields forScreen(Object screen) {
+			return isAtum(screen) ? forAtum() : new Fields();
+		}
+
+		/** Whether this is Atum's own kind of Create New World screen: its settings, or one that is creating a world. */
+		public static boolean isAtum(Object screen) {
+			return screen.getClass().getName().equals("me.voidxwalker.autoreset.AtumCreateWorldScreen");
+		}
 	}
 
 	/** The Create New World screen. */
