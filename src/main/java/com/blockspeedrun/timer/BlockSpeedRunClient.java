@@ -307,9 +307,14 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		worldCreatedAt = System.nanoTime();
 	}
 
+	/** Whether a world created with this in the seed box gets a set seed, not a random one. */
+	public static boolean isSetSeed(String seed) {
+		return !seed.isEmpty();
+	}
+
 	/** Called with the contents of the seed box when a world is created on the Create New World screen. */
 	public static void onSeedChosen(String seed) {
-		seedLeftEmpty = seed.isEmpty();
+		seedLeftEmpty = !isSetSeed(seed);
 	}
 
 	/**
