@@ -29,7 +29,7 @@ public abstract class CreateWorldScreenMixin extends Screen {
 	private boolean displayOptions;
 
 	@Unique
-	private final CustomSpawn.Fields blockspeedrun$spawnFields = new CustomSpawn.Fields();
+	private final CustomSpawn.Fields blockspeedrun$spawnFields = CustomSpawn.Fields.forScreen(this);
 	@Unique
 	private EditBox blockspeedrun$spawnX;
 	@Unique
@@ -86,6 +86,12 @@ public abstract class CreateWorldScreenMixin extends Screen {
 		if (blockspeedrun$spawnX.isMouseOver(mouseX, mouseY) || blockspeedrun$spawnZ.isMouseOver(mouseX, mouseY)) {
 			renderTooltip(font.split(I18n.get("blockspeedrun.spawn.tooltip"), 200), mouseX, mouseY);
 		}
+	}
+
+	/** Atum saves its settings however its screen is closed, so the boxes are saved with them. */
+	@Inject(method = "removed", at = @At("HEAD"))
+	private void blockspeedrun$onRemoved(CallbackInfo ci) {
+		if (CustomSpawn.Fields.isAtum(this)) blockspeedrun$spawnFields.saveForAtum();
 	}
 
 	@Inject(method = "onCreate", at = @At("HEAD"))
