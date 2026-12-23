@@ -6,8 +6,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.toasts.ToastComponent;
 import net.minecraft.client.resources.language.I18n;
-import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -48,11 +46,11 @@ public final class TimerHud {
 		boolean idle = timer.state() == SpeedrunTimer.State.IDLE;
 		String targetId = idle ? config.targetItem : timer.targetItem();
 		if (targetId == null || targetId.trim().isEmpty()) return;
-		Item item = BlockSpeedRunClient.targetItem(targetId);
-		if (item == null) return;
+		Goal goal = Goal.of(targetId);
+		if (goal == null) return;
 
 		Font font = mc.font;
-		String title = BlockSpeedRunClient.itemName(item).getString();
+		String title = goal.name().getString();
 		List<Line> lines = new ArrayList<>();
 		if (idle) {
 			lines.add(new Line("", I18n.get("blockspeedrun.hud.waiting"), DIM));
@@ -63,6 +61,7 @@ public final class TimerHud {
 			if (ready) lines.add(new Line("", I18n.get("blockspeedrun.hud.ready"), DIM));
 			lines.add(new Line("IGT ", TimeFormat.format(timer.igtMillis()), color));
 			lines.add(new Line("RTA ", TimeFormat.format(timer.rtaMillis()), color));
+			if (goal.isAll()) lines.add(new Line(I18n.get("blockspeedrun.hud.progress") + " ", Advancements.completedCount() + "/" + Advancements.total(), color));
 		}
 		if (config.showWorldRecordInHud) {
 			String seed = idle ? config.seedType : timer.seedType();
@@ -95,7 +94,7 @@ public final class TimerHud {
 
 		int x = left + PAD;
 		int y = top + PAD / 2;
-		Draw.item(new ItemStack(item), x, y);
+		Draw.item(goal.icon(), x, y);
 		Draw.text(font, title, x + 18, y + 4, 0xFFFFFFFF, true);
 		y += 18;
 		for (Line line : lines) {

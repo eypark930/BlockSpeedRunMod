@@ -6,7 +6,7 @@ package com.blockspeedrun.timer;
  * <p>Joining a new world arms the timer ({@link State#READY}); both clocks then start together:
  * when the world comes into view for a random seed, or on the player's first input or movement
  * in the world for a set seed. A set seed run can also end before that, with the shortest time there is,
- * {@link #MIN_NANOS}. RTA is wall-clock time from then until the item is obtained. IGT is the same but
+ * {@link #MIN_NANOS}. RTA is wall-clock time from then until the item is obtained or the advancement completed. IGT is the same but
  * stops while the game is paused (singleplayer pause menu, or an unfocused window with
  * pause-on-lost-focus).
  */
@@ -66,6 +66,17 @@ public final class SpeedrunTimer {
 		if (!inProgress()) return;
 		targetItem = item;
 		seedType = seed;
+	}
+
+	/**
+	 * Carries on a run that was left earlier, with what the clocks should say by now. IGT stands
+	 * still until {@link #setPaused} is told the game isn't paused.
+	 */
+	public void resume(String target, String seed, long rtaMillis, long igtMillis) {
+		arm(target, seed, false);
+		state = State.RUNNING;
+		rtaStart = System.nanoTime() - rtaMillis * 1_000_000;
+		igtBanked = igtMillis * 1_000_000;
 	}
 
 	/** Starts both clocks as of the given System.nanoTime(), if the timer is armed. */
