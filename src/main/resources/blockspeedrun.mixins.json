@@ -11,12 +11,15 @@
 		"KeyMappingAccessor",
 		"KeyMappingMixin",
 		"MinecraftMixin",
+		"MinecraftServerMixin",
 		"MouseHandlerMixin",
 		"OptionsMixin",
+		"PlayerListMixin",
 		"TitleScreenMixin",
 		"ToastManagerAccessor",
 		"ToggleKeyMappingAccessor",
-		"WorldOpenFlowsMixin"
+		"WorldOpenFlowsMixin",
+		"WorldTabMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
