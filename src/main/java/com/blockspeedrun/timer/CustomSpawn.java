@@ -31,7 +31,7 @@ public final class CustomSpawn {
 	}
 
 	private static Integer parse(String text) {
-		if (!text.matches("-?[0-9]{1,8}")) return null;
+		if (text == null || !text.matches("-?[0-9]{1,8}")) return null;
 		int value = Integer.parseInt(text);
 		return Math.abs(value) <= MAX ? value : null;
 	}
@@ -74,11 +74,36 @@ public final class CustomSpawn {
 	public static final class Fields {
 		public String x = "";
 		public String z = "";
+
+		/**
+		 * What was typed for the worlds the Atum mod creates. Atum opens a new screen for every reset, so
+		 * this is kept in the settings, like Atum keeps its seed.
+		 */
+		public static Fields forAtum() {
+			ModConfig config = ModConfig.get();
+			Fields fields = new Fields();
+			if (parse(config.atumSpawnX) != null) fields.x = config.atumSpawnX;
+			if (parse(config.atumSpawnZ) != null) fields.z = config.atumSpawnZ;
+			return fields;
+		}
+
+		public void saveForAtum() {
+			ModConfig config = ModConfig.get();
+			if (x.equals(config.atumSpawnX) && z.equals(config.atumSpawnZ)) return;
+			config.atumSpawnX = x;
+			config.atumSpawnZ = z;
+			ModConfig.save();
+		}
 	}
 
 	/** The Create New World screen. */
 	public interface Screen {
 		Fields blockspeedrun$spawnFields();
+	}
+
+	/** Atum's own options screen, which has the seed for its worlds. */
+	public interface AtumScreen {
+		void blockspeedrun$saveSpawn();
 	}
 
 	/** The singleplayer server, which carries the choice from the world's creation to the player's first join. */
