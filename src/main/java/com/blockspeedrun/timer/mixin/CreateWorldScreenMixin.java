@@ -33,7 +33,7 @@ public abstract class CreateWorldScreenMixin extends Screen {
 	private boolean displayOptions;
 
 	@Unique
-	private final CustomSpawn.Fields blockspeedrun$spawnFields = new CustomSpawn.Fields();
+	private final CustomSpawn.Fields blockspeedrun$spawnFields = CustomSpawn.Fields.forScreen(this);
 	@Unique
 	private EditBox blockspeedrun$spawnX;
 	@Unique
@@ -46,8 +46,10 @@ public abstract class CreateWorldScreenMixin extends Screen {
 	@Inject(method = "init", at = @At("TAIL"))
 	private void blockspeedrun$addSpawnBoxes(CallbackInfo ci) {
 		CustomSpawn.Fields fields = blockspeedrun$spawnFields;
-		blockspeedrun$spawnX = blockspeedrun$spawnBox(width / 2 + 5, 151, 72, new TranslatableComponent("blockspeedrun.spawn.x"), fields.x, text -> fields.x = text);
-		blockspeedrun$spawnZ = blockspeedrun$spawnBox(width / 2 + 83, 151, 72, new TranslatableComponent("blockspeedrun.spawn.z"), fields.z, text -> fields.z = text);
+		// Atum's settings have its Demo Mode button in the usual place, and nothing where Cancel normally is.
+		int y = CustomSpawn.Fields.isAtum(this) ? height - 28 : 151;
+		blockspeedrun$spawnX = blockspeedrun$spawnBox(width / 2 + 5, y, 72, new TranslatableComponent("blockspeedrun.spawn.x"), fields.x, text -> fields.x = text);
+		blockspeedrun$spawnZ = blockspeedrun$spawnBox(width / 2 + 83, y, 72, new TranslatableComponent("blockspeedrun.spawn.z"), fields.z, text -> fields.z = text);
 		blockspeedrun$updateSpawnBoxes();
 	}
 
@@ -90,6 +92,12 @@ public abstract class CreateWorldScreenMixin extends Screen {
 		if (blockspeedrun$spawnX.isMouseOver(mouseX, mouseY) || blockspeedrun$spawnZ.isMouseOver(mouseX, mouseY)) {
 			renderTooltip(poseStack, font.split(new TranslatableComponent("blockspeedrun.spawn.tooltip"), 200), mouseX, mouseY);
 		}
+	}
+
+	/** Atum saves its settings however its screen is closed, so the boxes are saved with them. */
+	@Inject(method = "removed", at = @At("HEAD"))
+	private void blockspeedrun$onRemoved(CallbackInfo ci) {
+		if (CustomSpawn.Fields.isAtum(this)) blockspeedrun$spawnFields.saveForAtum();
 	}
 
 	@Inject(method = "onCreate", at = @At("HEAD"))
