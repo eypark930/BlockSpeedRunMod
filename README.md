@@ -28,6 +28,15 @@ To change the item mid-run, press **B** and pick another one: the run switches t
 
 Only a **new** world starts the timer: rejoining an old singleplayer world doesn't. On a server, joining a world younger than 30 seconds starts it. If you already have the item when you join, it doesn't start, except in a new Set Seed world, where the run ends at 0.001. Leaving the world mid-run abandons it. A **Restart timer** key (unbound by default, see Options > Controls > BlockSpeedRun) resets the run on the spot; it starts again on your next input or movement.
 
+## Choosing your spawn (Set Seed)
+
+In a Set Seed world you can choose where you start. On the Create New World screen, type a seed, then fill in **Spawn X** and **Spawn Z** under **More World Options**. The boxes stay off until there's a seed: Random Seed worlds always use the world's own spawn.
+
+- You can't choose the height (Y). You start on top of the highest block at those coordinates, which can be a treetop, or on the surface if it's water.
+- Leave one box blank to keep the world's own X or Z. Leave both blank for the normal spawn.
+- You start in the middle of exactly that block, not at a random spot near it. It's also the world spawn, so compasses point there and you respawn around it.
+- Spawning on water or anything else you sink into or fall off counts as movement, so the timer starts right away.
+
 ## The recap
 
 Once a run is over, chat tells you how the other items you picked up along the way compare with their own leaderboards. Nothing is said during the run, so it can't distract you. It has two parts, each with its own button at the bottom of the picker:
