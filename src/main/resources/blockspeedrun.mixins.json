@@ -10,8 +10,11 @@
 		"InGameHudMixin",
 		"KeyBindingMixin",
 		"MinecraftClientMixin",
+		"MinecraftServerMixin",
 		"MouseInputMixin",
 		"PlayerInventoryMixin",
+		"PlayerManagerMixin",
+		"ServerWorldMixin",
 		"TitleScreenMixin"
 	],
 	"injectors": {
