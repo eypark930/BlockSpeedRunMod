@@ -1,6 +1,8 @@
 package com.blockspeedrun.timer;
 
 import com.mojang.blaze3d.platform.GlStateManager;
+import net.minecraft.advancement.Achievement;
+import net.minecraft.advancement.AchievementsAndCriterions;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.widget.TextFieldWidget;
@@ -38,6 +40,16 @@ public final class Game {
 	/** True when the player would be standing on something if they were moved by this much. */
 	public static boolean hasGround(PlayerEntity player, double x, double y, double z) {
 		return !player.world.doesBoxCollide(player, player.getBoundingBox().offset(x, y - 0.05, z)).isEmpty();
+	}
+
+	/** The ids of the achievements the server says the player has in this world. */
+	public static List<String> completedAchievements(MinecraftClient client) {
+		List<String> completed = new ArrayList<>();
+		for (Object entry : AchievementsAndCriterions.ACHIEVEMENTS) {
+			Achievement achievement = (Achievement) entry;
+			if (client.player.getStatHandler().hasAchievement(achievement)) completed.add(achievement.name);
+		}
+		return completed;
 	}
 
 	/** Runs the task on the game's main thread. */
