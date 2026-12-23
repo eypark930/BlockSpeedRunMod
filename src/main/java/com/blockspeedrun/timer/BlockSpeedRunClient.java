@@ -20,8 +20,11 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.lwjgl.input.Keyboard;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +44,8 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 
 	/** Arm the timer this long after joining even if the server never sent the inventory. */
 	private static final int INVENTORY_TIMEOUT_TICKS = 40;
+	/** How often a run for every advancement is saved, in case the game doesn't get to do it on the way out. */
+	private static final int SAVE_TICKS = 20 * 5;
 	/** Moving less than this many blocks in a tick is rounding, not movement. */
 	private static final double MIN_MOVE = 0.001;
 	/** The command that gives up on a run and shows its recap, without the slash. Only the mod knows it; the server never gets it. */
@@ -66,6 +71,13 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 	private static boolean seedLeftEmpty;
 	/** System.nanoTime() at the first frame that showed the world after joining, or 0. */
 	private static long worldSeenAt;
+	/** Whether nothing was completed yet when the run was armed, so it can be for every advancement. */
+	private static boolean startedClean;
+	/** Where a run for every advancement is kept while the player is away from this world; null outside singleplayer. */
+	private static Path runFile;
+	private static int ticksSinceSave;
+	/** Whether the server has said yet which advancements are completed. It does so just after the inventory. */
+	private static boolean advancementsKnown;
 
 	@Override
 	public void onInitializeClient() {
@@ -82,6 +94,8 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 	/** Called when the player joins a world or server. */
 	public static void onJoin() {
 		TIMER.reset();
+		Advancements.setCompleted(Collections.emptySet());
+		advancementsKnown = false;
 		recapNumber++;
 		pendingStart = true;
 		inventorySynced = false;
@@ -98,7 +112,23 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 	public static void onLeave() {
 		pendingStart = false;
 		recapNumber++;
+		saveRun();
+		runFile = null;
 		if (TIMER.state() == SpeedrunTimer.State.READY || TIMER.state() == SpeedrunTimer.State.RUNNING) TIMER.reset();
+	}
+
+	/** Called when the server says which advancements are completed: once after joining, then whenever that changes. */
+	public static void onAdvancements(Collection<String> completed) {
+		Advancements.setCompleted(completed);
+		MinecraftClient client = MinecraftClient.getInstance();
+		if (Game.player(client) == null) return;
+		if (!advancementsKnown) {
+			advancementsKnown = true;
+			if (!client.isInSingleplayer() && !completed.isEmpty()) refuseIfCompleted(client);
+		}
+		// Items may have arrived since the last tick; the recap needs them too.
+		recordObtained(Game.player(client));
+		finishIfObtained(client);
 	}
 
 	/** Called at the end of every client tick. */
@@ -120,8 +150,10 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 			worldCreatedAt = 0;
 			seedLeftEmpty = false;
 			if (client.isInSingleplayer()) {
-				// Singleplayer: only a world created just now counts.
+				runFile = worldFolder(client).resolve("blockspeedrun-run.json");
+				// Singleplayer: only a world created just now counts, or one where a run for every advancement was left.
 				if (created != 0 && System.nanoTime() - created < CREATE_TIMEOUT_NANOS) startRun(client, false, randomSeed);
+				else resumeRun(client);
 			} else if (client.world.getLastUpdateTime() < NEW_SERVER_WORLD_TICKS) {
 				// A server doesn't say how its seed was picked: wait for the first input or movement.
 				startRun(client, false, false);
@@ -136,21 +168,69 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		// So does anything that moves the player without a key: a fall after spawning in the air, water, a mob's push.
 		if (worldSeenAt != 0 && !client.isPaused() && hasMoved(player)) startSetSeedRun(client, "movement");
 
-		TIMER.setPaused(client.isPaused());
+		// Back in a world with a run that was left, IGT waits for the world to come into view.
+		TIMER.setPaused(client.isPaused() || worldSeenAt == 0);
 		recordObtained(Game.player(client));
 		finishIfObtained(client);
+		if (++ticksSinceSave >= SAVE_TICKS) saveRun();
 	}
 
-	/** Ends the run if the player has the item, even if a set seed run is still waiting to start. */
+	/** Takes back a run on a server that was armed before we knew what the player had completed there earlier. */
+	private static void refuseIfCompleted(MinecraftClient client) {
+		startedClean = Advancements.completedCount() == 0;
+		Goal target = TIMER.inProgress() ? Goal.of(TIMER.targetItem()) : null;
+		if (target == null || target.isItem()) return;
+		if (target.isAll() ? startedClean : !isReached(Game.player(client), target)) return;
+		chat(client, prefix().append(new TranslatableText(target.isAll() ? "blockspeedrun.chat.all_needs_new_world" : "blockspeedrun.chat.already_completed", target.name())));
+		TIMER.reset();
+	}
+
+	private static Path worldFolder(MinecraftClient client) {
+		return client.getServer().worlds[0].getSaveHandler().getWorldFolder().toPath();
+	}
+
+	/** Saves a run for every advancement, so the player can leave the world and carry on later. */
+	private static void saveRun() {
+		ticksSinceSave = 0;
+		if (runFile == null || TIMER.state() != SpeedrunTimer.State.RUNNING || !Advancements.ALL.equals(TIMER.targetItem())) return;
+		new SavedRun(TIMER, obtained.values()).save(runFile);
+	}
+
+	/** Forgets the saved run: it's over, or for something else now. */
+	private static void forgetSavedRun() {
+		if (runFile != null) SavedRun.delete(runFile);
+	}
+
+	/** Carries on the run for every advancement that was left in this world, if there is one. */
+	private static void resumeRun(MinecraftClient client) {
+		SavedRun saved = SavedRun.load(runFile);
+		if (saved == null) return;
+		recapNumber++;
+		obtained.clear();
+		saved.obtained.forEach((id, times) -> obtained.put(id, new RunRecap.Pickup(id, times[0], times[1])));
+		startedClean = true;
+		TIMER.resume(saved.target, saved.seedType, Math.max(saved.igtMs, System.currentTimeMillis() - saved.startedAt), saved.igtMs);
+		chat(client, prefix().append(new TranslatableText("blockspeedrun.chat.resumed", Goal.of(saved.target).name(),
+				colored(new LiteralText(TimeFormat.format(TIMER.igtMillis())), Formatting.GREEN),
+				colored(new LiteralText(TimeFormat.format(TIMER.rtaMillis())), Formatting.AQUA))));
+		BlockSpeedRunApi.items();
+	}
+
+	/** Whether the player has the item, or has completed the advancement or all of them in this world. */
+	private static boolean isReached(PlayerEntity player, Goal goal) {
+		return goal.isItem() ? hasItem(player, goal.icon()) : Advancements.isCompleted(goal.id);
+	}
+
+	/** Ends the run if the player has reached the goal, even if a set seed run is still waiting to start. */
 	private static void finishIfObtained(MinecraftClient client) {
 		if (!TIMER.canFinish()) return;
-		ItemStack target = targetItem(TIMER.targetItem());
-		if (target == null || !hasItem(Game.player(client), target)) return;
+		Goal target = Goal.of(TIMER.targetItem());
+		if (target == null || !isReached(Game.player(client), target)) return;
 		TIMER.finish();
-		String id = ItemIds.of(target);
-		obtained.put(id, new RunRecap.Pickup(id, TIMER.igtMillis(), TIMER.rtaMillis()));
+		if (target.isItem()) obtained.put(target.id, new RunRecap.Pickup(target.id, TIMER.igtMillis(), TIMER.rtaMillis()));
+		forgetSavedRun();
 		announceFinish(client, target);
-		showRecap(client, id);
+		showRecap(client, target.id);
 	}
 
 	/** Remembers when the player first had each item during the run: for the recap, and so it can't switch to an item they already got. */
@@ -172,30 +252,37 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 	}
 
 	/**
-	 * Called when the player picks an item in the picker. A run in progress switches to it and its
-	 * clocks carry on, unless the item was already obtained during the run: getting it again would
-	 * end the run too late. Then, or when the run in this world is over, the item is for the next world.
+	 * Called when the player picks a goal in the picker. A run in progress switches to it and its
+	 * clocks carry on, unless it was already reached: getting an item again would end the run too
+	 * late, and an advancement can't be completed twice. Then, or when the run in this world is
+	 * over, the goal is for the next world. So is every advancement at once, if some were completed
+	 * before the run.
 	 */
 	public static void onTargetPicked(MinecraftClient client) {
 		if (Game.player(client) == null || client.world == null) return;
 		ModConfig config = ModConfig.get();
-		ItemStack target = config.hasTarget() ? targetItem(config.targetItem) : null;
+		Goal target = config.hasTarget() ? Goal.of(config.targetItem) : null;
 		if (target == null) return;
-		// Either item may have arrived since the last tick.
+		// Either goal may have been reached since the last tick.
 		recordObtained(Game.player(client));
 		finishIfObtained(client);
 		boolean switching = !config.targetItem.equals(TIMER.targetItem());
 		if (TIMER.state() == SpeedrunTimer.State.FINISHED) {
-			if (switching) chat(client, prefix().append(new TranslatableText("blockspeedrun.chat.run_over", itemName(target))));
+			if (switching) chat(client, prefix().append(new TranslatableText("blockspeedrun.chat.run_over", target.name())));
 			return;
 		}
 		if (!TIMER.inProgress()) return;
-		if (switching && obtained.containsKey(ItemIds.of(target))) {
-			chat(client, prefix().append(new TranslatableText("blockspeedrun.chat.already_got", itemName(target))));
+		if (switching && target.isAll() && !startedClean) {
+			chat(client, prefix().append(new TranslatableText("blockspeedrun.chat.all_needs_new_world", target.name())));
+			return;
+		}
+		if (switching && (target.isItem() ? obtained.containsKey(target.id) : Advancements.isCompleted(target.id))) {
+			chat(client, prefix().append(new TranslatableText(target.isItem() ? "blockspeedrun.chat.already_got" : "blockspeedrun.chat.already_completed", target.name())));
 			return;
 		}
 		TIMER.retarget(config.targetItem, config.seedType);
-		if (switching) chat(client, prefix().append(new TranslatableText("blockspeedrun.chat.switched", itemName(target))));
+		if (!target.isAll()) forgetSavedRun();
+		if (switching) chat(client, prefix().append(new TranslatableText("blockspeedrun.chat.switched", target.name())));
 	}
 
 	/** The text key for what the item is to the player: the current target, the next world's, or null for neither. */
@@ -330,26 +417,34 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 	}
 
 	/**
-	 * Arms a run for the picked item, unless none is picked or the player already holds it. The
+	 * Arms a run for the picked goal, unless none is picked or the player already reached it. The
 	 * clocks start from when the world came into view if {@code onWorldLoad}, else on the player's
 	 * next input or movement. In a new set seed world an item the player already holds was picked up while the
 	 * world loaded, so that run is armed too, and ends at once.
 	 */
 	public static void startRun(MinecraftClient client, boolean manual, boolean onWorldLoad) {
 		ModConfig config = ModConfig.get();
-		ItemStack target = config.hasTarget() ? targetItem(config.targetItem) : null;
+		Goal target = config.hasTarget() ? Goal.of(config.targetItem) : null;
 		if (target == null) {
 			if (manual) chat(client, prefix().append(new TranslatableText("blockspeedrun.chat.no_target")));
 			return;
 		}
 		boolean newSetSeedWorld = !manual && !onWorldLoad && client.isInSingleplayer();
-		if (!newSetSeedWorld && Game.player(client) != null && hasItem(Game.player(client), target)) {
-			chat(client, prefix().append(new TranslatableText("blockspeedrun.chat.already_have", itemName(target))));
+		// Some were completed before the run, so it can't be for all of them. A run in progress carries on.
+		if (target.isAll() && Advancements.completedCount() > 0) {
+			chat(client, prefix().append(new TranslatableText("blockspeedrun.chat.all_needs_new_world", target.name())));
+			return;
+		}
+		if (!newSetSeedWorld && Game.player(client) != null && isReached(Game.player(client), target)) {
+			chat(client, prefix().append(new TranslatableText(target.isItem() ? "blockspeedrun.chat.already_have" : "blockspeedrun.chat.already_completed", target.name())));
 			TIMER.reset();
+			forgetSavedRun();
 			return;
 		}
 		recapNumber++;
 		obtained.clear();
+		forgetSavedRun();
+		startedClean = Advancements.completedCount() == 0;
 		TIMER.arm(config.targetItem, config.seedType, onWorldLoad);
 		// What the player had before the run doesn't get a time.
 		if (!newSetSeedWorld && Game.player(client) != null) recordObtained(Game.player(client), 0, 0);
@@ -376,13 +471,13 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		return false;
 	}
 
-	private static void announceFinish(MinecraftClient client, ItemStack item) {
+	private static void announceFinish(MinecraftClient client, Goal goal) {
 		long igt = TIMER.igtMillis();
 		long rta = TIMER.rtaMillis();
 		Game.playFinishSound(client);
 
-		Text msg = prefix().append(new TranslatableText("blockspeedrun.chat.finished",
-				colored(new LiteralText(itemName(item)), Formatting.WHITE),
+		Text msg = prefix().append(new TranslatableText(goal.isItem() ? "blockspeedrun.chat.finished" : "blockspeedrun.chat.completed",
+				colored(new LiteralText(goal.name()), Formatting.WHITE),
 				colored(new LiteralText(TimeFormat.format(igt)), Formatting.GREEN),
 				colored(new LiteralText(TimeFormat.format(rta)), Formatting.AQUA)));
 
@@ -421,12 +516,13 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		recordObtained(Game.player(client));
 		finishIfObtained(client);
 		if (!TIMER.inProgress()) return;
-		ItemStack target = targetItem(TIMER.targetItem());
+		Goal target = Goal.of(TIMER.targetItem());
 		chat(client, prefix().append(new TranslatableText("blockspeedrun.chat.run_ended",
-				colored(new LiteralText(target == null ? TIMER.targetItem() : itemName(target)), Formatting.WHITE),
+				colored(new LiteralText(target == null ? TIMER.targetItem() : target.name()), Formatting.WHITE),
 				colored(new LiteralText(TimeFormat.format(TIMER.igtMillis())), Formatting.GREEN),
 				colored(new LiteralText(TimeFormat.format(TIMER.rtaMillis())), Formatting.AQUA))));
 		TIMER.reset();
+		forgetSavedRun();
 		ModConfig config = ModConfig.get();
 		if (!config.recapWorldRecords && config.recapTopPlaces() == 0) {
 			chat(client, prefix().append(new TranslatableText("blockspeedrun.chat.recap_off")));
@@ -437,7 +533,7 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 
 	/**
 	 * Tells the player which items they picked up in record time during the run that just ended, once
-	 * the current records have loaded. {@code finishedItem} is the item the run was for, or null if
+	 * the current records have loaded. {@code finishedItem} is the id of the goal the run was for, or null if
 	 * the player gave up.
 	 */
 	private static void showRecap(MinecraftClient client, String finishedItem) {
