@@ -1,10 +1,10 @@
 # BlockSpeedRun Timer
 
-A Fabric mod for **Minecraft 1.20.1** that times item speedruns for [BlockSpeedRun](https://blockspeedrun.com). This branch is the 1.20.1 version; the one for current Minecraft is on `main`, and they all work the same way.
+A Fabric mod for **Minecraft 1.20.1** that times item and advancement speedruns for [BlockSpeedRun](https://blockspeedrun.com). This branch is the 1.20.1 version; the one for current Minecraft is on `main`, and they all work the same way.
 
-1. On the title screen, click **BlockSpeedRun** (or press **B** in game) and pick any block or item.
+1. On the title screen, click **BlockSpeedRun** (or press **B** in game) and pick any block or item, or click **Show: Items** at the top left to pick an advancement instead.
 2. Create a new world. If you left the seed box empty (Random Seed), the timer starts the moment the world appears. If you typed a seed (Set Seed), it waits at 0.000 until you first move (or get moved), look around or press a key in the world.
-3. The moment the item lands in your inventory or hotbar, the timer stops, plays a sound and posts your times in chat with a **[Submit on BlockSpeedRun]** link.
+3. The moment the item lands in your inventory or hotbar, or you complete the advancement, the timer stops, plays a sound and posts your times in chat with a **[Submit on BlockSpeedRun]** link.
 
 The mod never uploads anything. Submitting a run is still up to you, on the website.
 
@@ -21,12 +21,21 @@ Both clocks start together. When depends on the seed box on the Create New World
 
 | | Stops counting |
 | --- | --- |
-| **RTA** (real time) | Never, until you get the item |
+| **RTA** (real time) | Never, until you get the item or complete the advancement |
 | **IGT** (in-game time) | While the game is paused (pause menu, or an unfocused window with pause-on-lost-focus) |
 
 To change the item mid-run, press **B** and pick another one: the run switches to it and the clocks keep going. That doesn't work for an item you've already had in your inventory during the run, or once the run in that world is over; the item is then your target from the next world.
 
-Only a **new** world starts the timer: rejoining an old singleplayer world doesn't. On a server, joining a world younger than 30 seconds starts it. If you already have the item when you join, it doesn't start, except in a new Set Seed world, where the run ends at 0.001. Leaving the world mid-run abandons it. A **Restart timer** key (unbound by default, see Controls > Key Binds > BlockSpeedRun) resets the run on the spot; it starts again on your next input or movement.
+Only a **new** world starts the timer: rejoining an old singleplayer world doesn't. On a server, joining a world younger than 30 seconds starts it. If you already have the item when you join, it doesn't start, except in a new Set Seed world, where the run ends at 0.001. Leaving the world mid-run abandons it, unless it is for [All Advancements](#advancements). A **Restart timer** key (unbound by default, see Controls > Key Binds > BlockSpeedRun) resets the run on the spot; it starts again on your next input or movement.
+
+## Advancements
+
+**Show: Items** at the top left of the picker switches the grid to every advancement in this version of Minecraft, and back. Point at one to see what it asks for. The timer, leaderboards and submit link work the same way as for items.
+
+- The timer stops when the game says the advancement is completed. One you already completed in this world can't be the target there, since it can't be completed twice.
+- **All Advancements** is the first in the grid. Its timer only stops once all 110 are completed in the same world, and shows how many are done. Versions with different advancements have their own leaderboard: this one's is *All Advancements (1.20–1.20.4)*.
+- An All Advancements run needs a world where none were completed when it began.
+- You don't have to finish it in one sitting. Leave the singleplayer world and the run carries on when you come back: RTA kept counting while you were away, IGT didn't. It's kept in `blockspeedrun-run.json` in the world's folder. Other runs, and runs on a server, are abandoned when you leave.
 
 ## Choosing your spawn (Set Seed)
 
@@ -55,7 +64,7 @@ The picker shows, for the selected item and seed type (Random Seed / Set Seed):
 
 - the world record time and holder, next to the item,
 - the full leaderboard, fastest first (click a run to open it on the website),
-- **Newest runs** for that item, and **Recent (all items)**: the latest runs submitted anywhere on the site (click one to jump to its item).
+- **Newest runs** for that item, and **Recent (all)**: the latest runs submitted anywhere on the site (click one to jump to its item).
 
 Items with a world record get a gold dot in the grid. The filter button narrows the grid to items on the site or with a world record. Double-click an item to make it your target straight away.
 
@@ -67,7 +76,7 @@ All of it comes from the website's read-only API (`/api/v1/items`, `/api/v1/lead
 
 | Key | Default | |
 | --- | --- | --- |
-| `targetItem` | `""` | The item you race for, e.g. `minecraft:clay_ball` (set from the picker) |
+| `targetItem` | `""` | What you race for, e.g. `minecraft:clay_ball` or `advancement:minecraft:story/smelt_iron` (set from the picker) |
 | `seedType` | `"random"` | `random` or `set`: which board you see |
 | `apiBaseUrl` | `"https://blockspeedrun.com"` | The BlockSpeedRun site to read from, e.g. `http://localhost:3000` while developing the site |
 | `showHud` | `true` | Show the timer |
