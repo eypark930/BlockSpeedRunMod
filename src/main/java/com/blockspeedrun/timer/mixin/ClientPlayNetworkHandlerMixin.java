@@ -1,10 +1,13 @@
 package com.blockspeedrun.timer.mixin;
 
 import com.blockspeedrun.timer.BlockSpeedRunClient;
+import com.blockspeedrun.timer.Game;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayNetworkHandler;
 import net.minecraft.network.packet.s2c.play.GameJoinS2CPacket;
 import net.minecraft.network.packet.s2c.play.InventoryS2CPacket;
 import net.minecraft.network.packet.s2c.play.PlayerPositionLookS2CPacket;
+import net.minecraft.network.packet.s2c.play.StatsUpdateS2CPacket;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -26,5 +29,11 @@ public abstract class ClientPlayNetworkHandlerMixin {
 	@Inject(method = "onPlayerPositionLook", at = @At("TAIL"))
 	private void blockspeedrun$onPosition(PlayerPositionLookS2CPacket packet, CallbackInfo ci) {
 		BlockSpeedRunClient.onServerPosition();
+	}
+
+	/** Which achievements are completed, right after joining and whenever that changes. */
+	@Inject(method = "onStatsUpdate", at = @At("TAIL"))
+	private void blockspeedrun$onStats(StatsUpdateS2CPacket packet, CallbackInfo ci) {
+		BlockSpeedRunClient.onAdvancements(Game.completedAchievements(MinecraftClient.getInstance()));
 	}
 }
