@@ -3,6 +3,7 @@
 	"package": "com.blockspeedrun.timer.mixin",
 	"compatibilityLevel": "JAVA_8",
 	"client": [
+		"ClientAdvancementsMixin",
 		"ClientPacketListenerMixin",
 		"CreateWorldScreenMixin",
 		"GameRendererMixin",

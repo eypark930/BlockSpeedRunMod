@@ -24,7 +24,10 @@ public final class ApiModels {
 	public static final class ItemRef {
 		public String id;
 		public String name;
+		/** Null for an advancement. */
 		public String itemId;
+		/** The website's id for an advancement; null for an item. */
+		public String advancementId;
 		public String category;
 		public String url;
 	}
@@ -50,7 +53,10 @@ public final class ApiModels {
 	public static final class Item {
 		public String id;
 		public String name;
+		/** Null for an advancement. */
 		public String itemId;
+		/** The website's id for an advancement; null for an item. */
+		public String advancementId;
 		public String category;
 		public String url;
 		public Records records;
@@ -58,6 +64,8 @@ public final class ApiModels {
 
 	public static final class ItemList {
 		public List<Item> items;
+		/** Null from a site that doesn't have them yet. */
+		public List<Item> advancements;
 	}
 
 	public static final class Leaderboard {
