@@ -2,6 +2,7 @@ package com.blockspeedrun.timer.screen;
 
 import com.blockspeedrun.timer.BlockSpeedRunClient;
 import com.blockspeedrun.timer.Draw;
+import com.blockspeedrun.timer.Goal;
 import com.blockspeedrun.timer.ItemIds;
 import com.blockspeedrun.timer.ModConfig;
 import com.blockspeedrun.timer.TimeFormat;
@@ -9,6 +10,7 @@ import com.blockspeedrun.timer.api.ApiModels;
 import com.blockspeedrun.timer.api.BlockSpeedRunApi;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.ChatFormatting;
 import net.minecraft.Util;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -16,11 +18,11 @@ import net.minecraft.client.gui.screens.ConfirmLinkScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.Registry;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.TextColor;
 import net.minecraft.network.chat.TextComponent;
 import net.minecraft.network.chat.TranslatableComponent;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 import java.util.ArrayList;
@@ -34,13 +36,15 @@ import org.lwjgl.glfw.GLFW;
 import javax.annotation.Nullable;
 
 /**
- * Pick the item to race for. The left side is every item in the game with a search box; the right
- * side shows the selected item's world record and leaderboard from BlockSpeedRun, or the newest
+ * Pick what to race for. The left side is every item or every advancement in the game with a search
+ * box; the right side shows the selected one's world record and leaderboard from BlockSpeedRun, or the newest
  * runs submitted to the site.
  */
 public class TargetPickerScreen extends Screen {
 	private static final int CELL = 20;
 	private static final int ROW = 12;
+	/** How wide an advancement's description gets before it goes on to the next line. */
+	private static final int TOOLTIP_WIDTH = 200;
 	private static final long DOUBLE_CLICK_MS = 250;
 	/** Where the player column starts: room for "WR", ranks and ages like "11mo". */
 	private static final int NAME_X = 36;
@@ -58,26 +62,29 @@ public class TargetPickerScreen extends Screen {
 
 	@Nullable
 	private final Screen parent;
-	private final List<Item> allItems = new ArrayList<>();
-	private List<Item> shown = Collections.emptyList();
+	private final List<Goal> items = new ArrayList<>();
+	private List<Goal> shown = Collections.emptyList();
 
 	private EditBox search;
+	private Button modeButton;
 	private Button filterButton;
 	private Button seedButton;
 	private Button viewButton;
 	private Button raceButton;
 	private Button websiteButton;
 
+	/** Whether the grid shows advancements, not items. */
+	private boolean advancements;
 	private Filter filter = Filter.ALL;
 	private View view = View.LEADERBOARD;
 	private String seedType;
 	@Nullable
-	private Item selected;
+	private Goal selected;
 	private int gridScroll;
 	private int listScroll;
-	/** The last item clicked and when, to tell a double-click. */
+	/** The last goal clicked and when, to tell a double-click. */
 	@Nullable
-	private Item lastClicked;
+	private Goal lastClicked;
 	private long lastClickedAt;
 
 	@Nullable
@@ -89,6 +96,7 @@ public class TargetPickerScreen extends Screen {
 	private String requestKey = "";
 
 	// Layout, computed in init().
+	private Component heading;
 	private int titleX;
 	private int gridX, gridY, gridW, gridH, cols;
 	private int panelX, panelY, panelW, panelH, listY;
@@ -98,9 +106,10 @@ public class TargetPickerScreen extends Screen {
 		this.parent = parent;
 		ModConfig config = ModConfig.get();
 		this.seedType = "set".equals(config.seedType) ? "set" : "random";
-		this.selected = config.hasTarget() ? BlockSpeedRunClient.targetItem(config.targetItem) : null;
+		this.selected = config.hasTarget() ? Goal.of(config.targetItem) : null;
+		this.advancements = selected != null && !selected.isItem();
 		for (Item item : Registry.ITEM) {
-			if (item != Items.AIR) allItems.add(item);
+			if (item != Items.AIR) items.add(Goal.of(item));
 		}
 		BlockSpeedRunApi.items().whenComplete((list, error) -> {
 			if (minecraft != null) minecraft.execute(this::refilter);
@@ -158,9 +167,16 @@ public class TargetPickerScreen extends Screen {
 		// Top right, beside the title: moves the timer to the next corner of the screen.
 		int pw = 104;
 		int px = width - margin - pw;
-		int titleWidth = font.width(title);
-		// Where the title fits beside the button, it stays in the middle; otherwise it moves left.
-		titleX = width / 2 + titleWidth / 2 + 4 <= px ? width / 2 : Math.max(titleWidth / 2 + 2, (px - 4) / 2);
+		// Top left: switches the grid between items and advancements.
+		int mw = 110;
+		// The title goes in the middle of the screen, or as close to it as the buttons leave room for.
+		int titleLeft = margin + mw + 4;
+		int titleRight = px - 4;
+		heading = title;
+		if (font.width(heading) > titleRight - titleLeft) heading = new TranslatableComponent("blockspeedrun.button.menu");
+		int headingWidth = font.width(heading);
+		titleX = clamp(width / 2, titleLeft + headingWidth / 2, Math.max(titleLeft, titleRight - headingWidth / 2));
+		modeButton = addButton(new Button(margin, 1, mw, 20, modeLabel(), b -> showAdvancements(!advancements)));
 		addButton(new Button(px, 1, pw, 20, positionLabel(), b -> {
 			ModConfig.get().nextHudPosition();
 			ModConfig.save();
@@ -200,24 +216,24 @@ public class TargetPickerScreen extends Screen {
 
 	private void refilter() {
 		String q = search == null ? "" : search.getValue().trim().toLowerCase(Locale.ROOT);
-		List<Item> out = new ArrayList<>();
-		for (Item item : allItems) {
-			String id = Registry.ITEM.getKey(item).toString();
+		List<Goal> out = new ArrayList<>();
+		for (Goal goal : advancements ? Goal.advancements() : items) {
+			String id = goal.id;
 			if (filter != Filter.ALL) {
 				ApiModels.Item site = BlockSpeedRunApi.itemFor(id);
 				if (site == null) continue;
 				if (filter == Filter.HAS_WR && (site.records == null || site.records.forSeed(seedType) == null)) continue;
 			}
-			if (!q.isEmpty() && !id.contains(q) && !BlockSpeedRunClient.itemName(item).getString().toLowerCase(Locale.ROOT).contains(q)) continue;
-			out.add(item);
+			if (!q.isEmpty() && !goal.matches(q)) continue;
+			out.add(goal);
 		}
 		shown = out;
 		gridScroll = Math.min(gridScroll, maxGridScroll());
 	}
 
-	/** Fetches whatever the right-hand panel shows for the current item, seed and view. */
+	/** Fetches whatever the right-hand panel shows for the current goal, seed and view. */
 	private void reload() {
-		String id = selected == null ? "" : itemId(selected);
+		String id = selected == null ? "" : selected.id;
 		String key = view + "|" + seedType + "|" + (view == View.SITE_RECENT ? "" : id);
 		if (key.equals(requestKey)) return;
 		requestKey = key;
@@ -257,14 +273,19 @@ public class TargetPickerScreen extends Screen {
 		return runs == null ? Collections.emptyList() : runs;
 	}
 
-	private static String itemId(Item item) {
-		return Registry.ITEM.getKey(item).toString();
-	}
-
 	// ---------- Actions ----------
 
-	private void select(Item item) {
-		selected = item;
+	/** Switches the grid to advancements, or back to items. */
+	private void showAdvancements(boolean show) {
+		if (advancements == show) return;
+		advancements = show;
+		modeButton.setMessage(modeLabel());
+		gridScroll = 0;
+		refilter();
+	}
+
+	private void select(Goal goal) {
+		selected = goal;
 		if (view == View.SITE_RECENT) {
 			view = View.LEADERBOARD;
 			viewButton.setMessage(viewLabel());
@@ -276,7 +297,7 @@ public class TargetPickerScreen extends Screen {
 	private void setTarget() {
 		if (selected == null) return;
 		ModConfig config = ModConfig.get();
-		config.targetItem = itemId(selected);
+		config.targetItem = selected.id;
 		config.seedType = seedType;
 		ModConfig.save();
 		BlockSpeedRunClient.onTargetPicked(minecraft);
@@ -324,13 +345,13 @@ public class TargetPickerScreen extends Screen {
 		search.setFocus(typing);
 		if (button != GLFW.GLFW_MOUSE_BUTTON_LEFT) return false;
 
-		Item item = itemAt(mx, my);
-		if (item != null) {
+		Goal goal = itemAt(mx, my);
+		if (goal != null) {
 			long now = Util.getMillis();
-			boolean doubleClick = item == lastClicked && now - lastClickedAt < DOUBLE_CLICK_MS;
-			lastClicked = item;
+			boolean doubleClick = goal == lastClicked && now - lastClickedAt < DOUBLE_CLICK_MS;
+			lastClicked = goal;
 			lastClickedAt = now;
-			select(item);
+			select(goal);
 			if (doubleClick) setTarget();
 			return true;
 		}
@@ -339,9 +360,10 @@ public class TargetPickerScreen extends Screen {
 		List<ApiModels.Run> rows = rows();
 		if (row >= 0 && row < rows.size()) {
 			ApiModels.Run run = rows.get(row);
-			if (view == View.SITE_RECENT && run.item != null && run.item.itemId != null) {
-				Item picked = BlockSpeedRunClient.targetItem(run.item.itemId);
-				if (picked != null) select(picked);
+			Goal picked = view == View.SITE_RECENT ? Goal.of(run.item) : null;
+			if (picked != null) {
+				showAdvancements(!picked.isItem());
+				select(picked);
 			} else if (run.url != null) {
 				openUrl(run.url);
 			}
@@ -364,7 +386,7 @@ public class TargetPickerScreen extends Screen {
 	}
 
 	@Nullable
-	private Item itemAt(double mx, double my) {
+	private Goal itemAt(double mx, double my) {
 		if (mx < gridX || mx >= gridX + cols * CELL || my < gridY || my >= gridY + gridH) return null;
 		int col = (int) (mx - gridX) / CELL;
 		int row = (int) (my - gridY) / CELL + gridScroll;
@@ -408,40 +430,43 @@ public class TargetPickerScreen extends Screen {
 		raceButton.active = selected != null;
 		websiteButton.active = true;
 
-		Draw.centeredText(pose, font, title, titleX, 7, WHITE);
-		Item hovered = drawGrid(pose, config, mx, my);
+		Draw.centeredText(pose, font, heading, titleX, 7, WHITE);
+		Goal hovered = drawGrid(pose, config, mx, my);
 		drawPanel(pose, config, mx, my);
 		super.render(pose, mx, my, tickDelta);
 		if (search.getValue().isEmpty() && !search.isFocused()) {
 			Draw.text(pose, font, search.getMessage(), search.x + 4, search.y + 5, DARK, true);
 		}
-		if (hovered != null) renderTooltip(pose, new ItemStack(hovered), mx, my);
+		if (hovered != null) {
+			if (hovered.isItem()) renderTooltip(pose, hovered.icon(), mx, my);
+			else renderTooltip(pose, tooltip(hovered), mx, my);
+		}
 	}
 
-	/** Draws the item grid and returns the item under the mouse, if any. */
+	/** Draws the grid and returns the goal under the mouse, if any. */
 	@Nullable
-	private Item drawGrid(PoseStack pose, ModConfig config, int mx, int my) {
+	private Goal drawGrid(PoseStack pose, ModConfig config, int mx, int my) {
 		Draw.fill(pose, gridX - 2, gridY - 2, gridX + gridW + 2, gridY + gridH + 2, PANEL);
 		String target = config.hasTarget() ? ItemIds.toGame(config.targetItem) : "";
-		Item hovered = null;
+		Goal hovered = null;
 		int first = gridScroll * cols;
 		int count = visibleGridRows() * cols;
 		for (int i = 0; i < count && first + i < shown.size(); i++) {
-			Item item = shown.get(first + i);
+			Goal goal = shown.get(first + i);
 			int x = gridX + (i % cols) * CELL;
 			int y = gridY + (i / cols) * CELL;
-			String id = itemId(item);
+			String id = goal.id;
 			boolean isTarget = id.equals(target);
-			if (item == selected) Draw.fill(pose, x, y, x + CELL, y + CELL, 0x60FFFFFF);
+			if (goal == selected) Draw.fill(pose, x, y, x + CELL, y + CELL, 0x60FFFFFF);
 			if (isTarget) Draw.outline(pose, x, y, CELL, CELL, GOLD);
-			Draw.item(new ItemStack(item), x + 2, y + 2);
+			Draw.item(goal.icon(), x + 2, y + 2);
 			ApiModels.Item site = BlockSpeedRunApi.itemFor(id);
 			if (site != null && site.records != null && site.records.forSeed(seedType) != null) {
 				Draw.fillOverItems(pose, x + CELL - 4, y + 1, x + CELL - 1, y + 4, GOLD);
 			}
 			if (mx >= x && mx < x + CELL && my >= y && my < y + CELL) {
 				Draw.fillOverItems(pose, x, y, x + CELL, y + CELL, 0x40FFFFFF);
-				hovered = item;
+				hovered = goal;
 			}
 		}
 		if (shown.isEmpty()) {
@@ -465,7 +490,8 @@ public class TargetPickerScreen extends Screen {
 			Draw.text(pose, font, new TranslatableComponent("blockspeedrun.picker.site_recent"), x0 + 6, panelY + 8, GOLD, true);
 			Draw.text(pose, font, new TranslatableComponent("blockspeedrun.picker.site_recent_hint"), x0 + 6, panelY + 22, GRAY, false);
 		} else if (selected == null) {
-			Draw.wrappedText(pose, font, new TranslatableComponent("blockspeedrun.picker.pick_hint"), x0 + 6, panelY + 8, panelW - 12, GRAY);
+			Draw.wrappedText(pose, font, new TranslatableComponent("blockspeedrun.picker.pick_hint"), x0 + 6, listY, panelW - 12, GRAY);
+			return;
 		} else {
 			drawHeader(pose, config, x0, x1);
 		}
@@ -499,8 +525,8 @@ public class TargetPickerScreen extends Screen {
 	}
 
 	private void drawHeader(PoseStack pose, ModConfig config, int x0, int x1) {
-		Item item = selected;
-		if (item == null) return;
+		Goal goal = selected;
+		if (goal == null) return;
 		int top = panelY + 6;
 
 		// Big icon in a box, like a hotbar slot.
@@ -508,21 +534,20 @@ public class TargetPickerScreen extends Screen {
 		RenderSystem.pushMatrix();
 		RenderSystem.translatef(x0 + 6, top, 0);
 		RenderSystem.scalef(2f, 2f, 2f);
-		Draw.item(new ItemStack(item), 0, 0);
+		Draw.item(goal.icon(), 0, 0);
 		RenderSystem.popMatrix();
 
-		Component name = BlockSpeedRunClient.itemName(item);
-		Draw.text(pose, font, name, x0 + 44, top + 4, WHITE, true);
-		String id = itemId(item);
-		String label = BlockSpeedRunClient.targetLabel(item);
+		String label = BlockSpeedRunClient.targetLabel(goal);
 		// World record, top right.
 		ApiModels.Leaderboard b = board;
 		ApiModels.Run wr = b == null ? null : b.worldRecord;
 		Component by = wr == null ? TextComponent.EMPTY : new TranslatableComponent("blockspeedrun.picker.by", wr.player);
 		int subMax = x1 - 6 - (wr == null ? 0 : font.width(by) + 6) - (x0 + 44);
+		int nameMax = x1 - 6 - (wr == null ? 0 : font.width(TimeFormat.format(wr.timeMs)) * 3 / 2 + 6) - (x0 + 44);
+		Draw.text(pose, font, trim(goal.name().getString(), nameMax), x0 + 44, top + 4, WHITE, true);
 		Component sub = label != null
 				? new TranslatableComponent(label).withStyle(s -> s.withColor(TextColor.fromRgb(GREEN & 0xFFFFFF)))
-				: new TextComponent(trim(id, subMax)).withStyle(s -> s.withColor(TextColor.fromRgb(DARK & 0xFFFFFF)));
+				: new TextComponent(trim(goal.description().getString(), subMax)).withStyle(s -> s.withColor(TextColor.fromRgb(DARK & 0xFFFFFF)));
 		Draw.text(pose, font, sub, x0 + 44, top + 18, WHITE, false);
 		if (wr != null) {
 			String time = TimeFormat.format(wr.timeMs);
@@ -554,12 +579,20 @@ public class TargetPickerScreen extends Screen {
 		Draw.text(pose, font, age, x0 + 6, y, DARK, false);
 		String who = run.player;
 		if (view == View.SITE_RECENT && run.item != null) {
-			Item item = run.item.itemId == null ? null : BlockSpeedRunClient.targetItem(run.item.itemId);
-			String itemName = item != null ? BlockSpeedRunClient.itemName(item).getString() : run.item.name;
-			who = itemName + " - " + run.player;
+			Goal goal = Goal.of(run.item);
+			String name = goal != null ? goal.name().getString() : run.item.name;
+			who = name + " - " + run.player;
 		}
 		Draw.text(pose, font, trim(who, timeX - (x0 + NAME_X) - 6), x0 + NAME_X, y, WHITE, false);
 		Draw.text(pose, font, time, timeX, y, WHITE, false);
+	}
+
+	/** An advancement's name and what to do for it. */
+	private List<FormattedText> tooltip(Goal goal) {
+		List<FormattedText> lines = new ArrayList<>();
+		lines.add(goal.name());
+		lines.addAll(font.split(goal.description().copy().withStyle(ChatFormatting.GRAY), TOOLTIP_WIDTH));
+		return lines;
 	}
 
 	@Nullable
@@ -586,6 +619,10 @@ public class TargetPickerScreen extends Screen {
 		if (s < 86400L * 30) return s / 86400 + "d";
 		if (s < 86400L * 365) return s / (86400L * 30) + "mo";
 		return s / (86400L * 365) + "y";
+	}
+
+	private Component modeLabel() {
+		return new TranslatableComponent("blockspeedrun.picker.mode." + (advancements ? "advancements" : "items"));
 	}
 
 	private Component filterLabel() {
