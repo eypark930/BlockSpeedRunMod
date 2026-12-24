@@ -14,7 +14,7 @@ public final class ModConfig {
 	private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("blockspeedrun.json");
 	private static ModConfig instance = new ModConfig();
 
-	/** The item to race for, e.g. "minecraft:clay_ball"; empty when none is picked. */
+	/** The item to race for, e.g. "minecraft:clay_ball", or an advancement as {@link Advancements} writes it; empty when none is picked. */
 	public String targetItem = "";
 	/** Which board to show: "random" or "set". */
 	public String seedType = "random";
