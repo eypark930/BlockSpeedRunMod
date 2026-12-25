@@ -9,13 +9,14 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.storage.ServerLevelData;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import net.minecraft.world.level.GameRules;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Moves the spawn of a new set seed world to where the player asked. */
+/** Picks where the player starts in a new set seed world. The world spawn itself stays where it is. */
 @Mixin(MinecraftServer.class)
 public abstract class MinecraftServerMixin implements CustomSpawn.Server {
 	@Unique
@@ -38,19 +39,20 @@ public abstract class MinecraftServerMixin implements CustomSpawn.Server {
 
 	/** The game has just picked the world spawn, on the server's own thread. */
 	@Inject(method = "setInitialSpawn", at = @At("RETURN"))
-	private static void blockspeedrun$moveSpawn(ServerLevel level, ServerLevelData data, boolean bonusChest, boolean debug, boolean overworldLike, CallbackInfo ci) {
+	private static void blockspeedrun$pickSpot(ServerLevel level, ServerLevelData data, boolean bonusChest, boolean debug, boolean overworldLike, CallbackInfo ci) {
 		CustomSpawn spawn = ((CustomSpawn.Server) level.getServer()).blockspeedrun$customSpawn();
 		if (spawn == null) return;
 		int x = spawn.x(data.getXSpawn());
 		int z = spawn.z(data.getZSpawn());
+		int radius = Math.max(0, Math.min(level.getGameRules().getInt(GameRules.RULE_SPAWN_RADIUS), CustomSpawn.RADIUS));
+		if (!spawn.isInRadius(data.getXSpawn(), data.getZSpawn(), radius, radius)) return;
 		level.getChunk(x >> 4, z >> 4); // the height is only known once the chunk is there
 		int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
 		if (y <= 0) {
-			BlockSpeedRunClient.LOGGER.warn("There's nothing to stand on at {}, {}, so the world keeps its own spawn", x, z);
+			BlockSpeedRunClient.LOGGER.warn("There's nothing to stand on at {}, {}, so the player starts at the normal spawn", x, z);
 			return;
 		}
 		BlockPos pos = new BlockPos(x, y, z);
-		data.setSpawn(pos, 0.0F);
 		// Not every block is a full block high, and falling onto it would start the timer.
 		VoxelShape ground = level.getBlockState(pos.below()).getCollisionShape(level, pos.below());
 		spawn.setSpot(x + 0.5, ground.isEmpty() ? y : y - 1 + ground.max(Direction.Axis.Y), z + 0.5);
