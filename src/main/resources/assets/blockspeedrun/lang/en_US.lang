@@ -36,7 +36,8 @@ blockspeedrun.recap.no_record=No runs yet
 blockspeedrun.recap.submit=Click to submit this run
 blockspeedrun.spawn.x=Spawn X
 blockspeedrun.spawn.z=Spawn Z
-blockspeedrun.spawn.tooltip=Where you spawn, in Set Seed worlds only: type a seed first. A box left blank keeps the world's own spawn. The height is up to the world: you start on top of the highest block there.
+blockspeedrun.spawn.tooltip=Where you spawn, in Set Seed worlds only: type a seed first. It must be within 10 blocks of the world's own spawn, in X and in Z, like 120.5 or -43.5. A box left blank keeps that spawn's X or Z.
+blockspeedrun.spawn.outside=%s, %s is outside the spawn radius, so you start at the normal spawn. In this world you can pick X %s to %s and Z %s to %s.
 
 blockspeedrun.picker.title=BlockSpeedRun: pick what to race for
 blockspeedrun.picker.search=Search
