@@ -42,8 +42,11 @@ Only a **new** world starts the timer: rejoining an old singleplayer world doesn
 In a Set Seed world you can choose where you start. On the Create New World screen, type a seed, then fill in **Spawn X** and **Spawn Z** under **More World Options**. The boxes stay off until there's a seed: Random Seed worlds always use the world's own spawn.
 
 - You can't choose the height (Y). You start on top of the highest block at those coordinates, which can be a treetop, or on the surface if it's water.
-- Leave one box blank to keep the world's own X or Z. Leave both blank for the normal spawn.
-- You start in the middle of exactly that block, not at a random spot near it. It's also the world spawn, so compasses point there and you respawn around it.
+- You can only pick a spot the game itself could start you at: at most 10 blocks either side of the world's own spawn, in X and in Z. A world with a smaller spawn radius rule allows less.
+- Pick anywhere else and you start at the normal spawn, with a chat message saying which X and Z you can pick in that world.
+- Type the middle of a block, like `120.5` or `-43.5`, or its whole number (`120`, `-44`). You start in the middle of the block either way.
+- Leave one box blank to keep the world spawn's own X or Z. Leave both blank for the normal spawn.
+- The world spawn doesn't move, so compasses still point to it and you respawn around it as usual.
 - Spawning on water or anything else you sink into or fall off counts as movement, so the timer starts right away.
 - With the Atum mod, fill in the same boxes in Atum's own settings, next to its seed. Every reset on that seed then starts there, SeedQueue's worlds included.
 
