@@ -82,11 +82,15 @@ public final class TimerHud {
 		int boxHeight = height + PAD;
 		int screenWidth = mc.getWindow().getGuiScaledWidth();
 		int screenHeight = mc.getWindow().getGuiScaledHeight();
-		String position = config.hudPosition();
+		// Finishing a run opens the F3 screen, which covers both top corners, and chat is at the bottom left.
+		boolean avoidF3 = timer.state() == SpeedrunTimer.State.FINISHED && BlockSpeedRunClient.isDebugScreenShown(mc) && config.hudPosition().startsWith("top_");
+		String position = avoidF3 ? "bottom_right" : config.hudPosition();
+		int offsetX = avoidF3 ? 0 : config.hudOffsetX;
+		int offsetY = avoidF3 ? 0 : config.hudOffsetY;
 		boolean onRight = position.endsWith("_right");
 		boolean atBottom = position.startsWith("bottom_");
-		int left = onRight ? screenWidth - PAD - config.hudOffsetX - boxWidth : PAD + config.hudOffsetX;
-		int top = atBottom ? screenHeight - PAD - config.hudOffsetY - boxHeight : PAD + config.hudOffsetY;
+		int left = onRight ? screenWidth - PAD - offsetX - boxWidth : PAD + offsetX;
+		int top = atBottom ? screenHeight - PAD - offsetY - boxHeight : PAD + offsetY;
 		// Toasts (recipe unlocked, advancements...) stack in the top-right corner: sit below them there.
 		if (onRight && !atBottom) top += toastSlots(mc.getToasts()) * TOAST_HEIGHT;
 		// However far it's moved, keep it on the screen.

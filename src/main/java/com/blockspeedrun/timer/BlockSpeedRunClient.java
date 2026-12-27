@@ -247,6 +247,8 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		if (target.isItem()) obtained.put(target.id, new RunRecap.Pickup(target.id, TIMER.igtMillis(), TIMER.rtaMillis()));
 		forgetSavedRun();
 		announceFinish(client, target);
+		announceSeed(client);
+		showDebugScreen(client);
 		showRecap(client, target.id);
 	}
 
@@ -520,6 +522,25 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 						.setClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, DISCORD_URL))
 						.setHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, new TextComponent(DISCORD_URL)))));
 		chat(client, msg);
+	}
+
+	/** Puts the world's seed in chat, to copy with a click. A server doesn't tell players its seed, so there it says nothing. */
+	private static void announceSeed(Minecraft client) {
+		if (!client.hasSingleplayerServer()) return;
+		String seed = Long.toString(client.getSingleplayerServer().getLevel(DimensionType.OVERWORLD).getSeed());
+		chat(client, prefix().append(new TranslatableComponent("blockspeedrun.chat.seed", new TextComponent("[" + seed + "]")
+				.withStyle(s -> s.setColor(ChatFormatting.GREEN).setUnderlined(true)
+						.setClickEvent(new ClickEvent(ClickEvent.Action.COPY_TO_CLIPBOARD, seed))
+						.setHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, new TranslatableComponent("blockspeedrun.chat.copy_seed")))))));
+	}
+
+	static boolean isDebugScreenShown(Minecraft client) {
+		return client.options.renderDebug;
+	}
+
+	/** Shows the F3 screen, like pressing F3, unless it's already on. */
+	private static void showDebugScreen(Minecraft client) {
+		client.options.renderDebug = true;
 	}
 
 	/**
