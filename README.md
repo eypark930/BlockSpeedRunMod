@@ -5,6 +5,7 @@ A [Legacy Fabric](https://legacyfabric.net) mod for **Minecraft 1.8.9** that tim
 1. On the title screen, click **BlockSpeedRun** (or press **B** in game) and pick any block or item, or click **Show: Items** at the top left to pick an achievement instead.
 2. Create a new world. If you left the seed box empty (Random Seed), the timer starts the moment the world appears. If you typed a seed (Set Seed), it waits at 0.000 until you first move (or get moved), look around or press a key in the world.
 3. The moment the item lands in your inventory or hotbar, or you complete the achievement, the timer stops, plays a sound and posts your times in chat with a **[Submit on BlockSpeedRun]** link.
+4. The F3 screen opens by itself, and chat shows the world's seed, ready for the end of your video. To copy the seed, open chat and click it. On a server only the F3 screen opens, because servers don't tell players their seed. So that F3 doesn't cover your final time, a timer in a top corner moves to the bottom right while F3 is open after a run.
 
 The mod never uploads anything. Submitting a run is still up to you, on the website.
 
