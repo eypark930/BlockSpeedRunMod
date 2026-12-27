@@ -60,6 +60,8 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 	private static final double MIN_MOVE = 0.001;
 	/** The command that gives up on a run and shows its recap, without the slash. Only the mod knows it; the server never gets it. */
 	public static final String END_RUN_COMMAND = "endcurrentrun";
+	/** Clicking the seed in chat sends this with the seed after it: chat can't copy text by itself in this version. The server never gets it either. */
+	private static final String COPY_SEED_COMMAND = "blockspeedrun-copy-seed";
 
 	public static final SpeedrunTimer TIMER = new SpeedrunTimer();
 	/** When the player first had each item in their inventory since the run was armed, by item id. */
@@ -238,6 +240,8 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		if (target.isItem()) obtained.put(target.id, new RunRecap.Pickup(target.id, TIMER.igtMillis(), TIMER.rtaMillis()));
 		forgetSavedRun();
 		announceFinish(client, target);
+		announceSeed(client);
+		showDebugScreen(client);
 		showRecap(client, target.id);
 	}
 
@@ -491,11 +495,34 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		chat(client, msg);
 	}
 
+	/** Puts the world's seed in chat, to copy with a click. A server doesn't tell players its seed, so there it says nothing. */
+	private static void announceSeed(Minecraft client) {
+		if (!client.hasSingleplayerServer()) return;
+		String seed = Long.toString(client.getSingleplayerServer().getLevel(DimensionType.OVERWORLD).getSeed());
+		chat(client, prefix().append(new TranslatableComponent("blockspeedrun.chat.seed", new TextComponent("[" + seed + "]")
+				.withStyle(s -> s.setColor(ChatFormatting.GREEN).setUnderlined(true)
+						.setClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/" + COPY_SEED_COMMAND + " " + seed))
+						.setHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, new TranslatableComponent("blockspeedrun.chat.copy_seed")))))));
+	}
+
+	static boolean isDebugScreenShown(Minecraft client) {
+		return client.options.renderDebug;
+	}
+
+	/** Shows the F3 screen, like pressing F3, unless it's already on. */
+	private static void showDebugScreen(Minecraft client) {
+		client.options.renderDebug = true;
+	}
+
 	/**
 	 * Called with each command the player sends, without the slash. Returns true for the mod's own
-	 * command, which must not go to the server.
+	 * commands, which must not go to the server.
 	 */
 	public static boolean onCommand(String command) {
+		if (command.startsWith(COPY_SEED_COMMAND + " ")) {
+			Minecraft.getInstance().keyboardHandler.setClipboard(command.substring(COPY_SEED_COMMAND.length() + 1));
+			return true;
+		}
 		if (!command.trim().equalsIgnoreCase(END_RUN_COMMAND)) return false;
 		endCurrentRun(Minecraft.getInstance());
 		return true;
