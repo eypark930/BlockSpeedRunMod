@@ -112,6 +112,10 @@ public final class Game {
 		return new ClickEvent(ClickEventAction.OPEN_URL, url);
 	}
 
+	public static ClickEvent runCommand(String command) {
+		return new ClickEvent(ClickEventAction.RUN_COMMAND, command);
+	}
+
 	public static HoverEvent showText(String text) {
 		return new HoverEvent(HoverEventAction.SHOW_TEXT, new LiteralText(text));
 	}
