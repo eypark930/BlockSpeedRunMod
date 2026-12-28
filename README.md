@@ -4,7 +4,7 @@ A Fabric mod for **Minecraft 1.16.5** that times item and advancement speedruns 
 
 1. On the title screen, click **BlockSpeedRun** (or press **B** in game) and pick any block or item, or click **Show: Items** at the top left to pick an advancement instead.
 2. Create a new world. If you left the seed box empty (Random Seed), the timer starts the moment the world appears. If you typed a seed (Set Seed), it waits at 0.000 until you first move (or get moved), look around or press a key in the world.
-3. The moment the item lands in your inventory or hotbar, or you complete the advancement, the timer stops, plays a sound and posts your times in chat with a **[Submit on BlockSpeedRun]** link.
+3. The moment the item lands in your inventory or hotbar, or you complete the advancement, the timer stops, plays a sound and posts your times in chat with a **[Submit on BlockSpeedRun]** link. The link fills in your time, Minecraft version and world seed on the website.
 4. The F3 screen opens by itself, and chat shows the world's seed, ready for the end of your video. To copy the seed, open chat and click it. On a server only the F3 screen opens, because servers don't tell players their seed. So that F3 doesn't cover your final time, a timer in a top corner moves to the bottom right while F3 is open after a run.
 
 The mod never uploads anything. Submitting a run is still up to you, on the website.
@@ -58,7 +58,7 @@ Once a run is over, chat tells you how the other items you picked up along the w
 - **Recap world records:** items you got faster than their world record, and items nobody has a run for yet.
 - **Recap top times:** items with a time in the top 5 or top 10, with the place it would take. World records are listed here too if the first part is off.
 
-Each item's time is its IGT from the start of the run until it was first in your inventory. Point at an item to see its RTA too, and click it to submit the run. Items you had before the run don't count. The recap uses the board you picked, Random Seed or Set Seed, like the submit link does.
+Each item's time is its IGT from the start of the run until it was first in your inventory. Point at an item to see its RTA too, and click it to submit the run, with its time filled in. Items you had before the run don't count. The recap uses the board you picked, Random Seed or Set Seed, like the submit link does.
 
 Giving up on a run? Type `/endcurrentrun` in chat to end it and get its recap. It works without cheats and on servers. Leaving the world or restarting the timer mid-run doesn't show one.
 
