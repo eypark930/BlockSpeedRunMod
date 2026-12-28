@@ -2,7 +2,8 @@ package com.blockspeedrun.timer;
 
 /**
  * Where the player asked to spawn in a set seed world, typed on the Create New World screen. It has
- * to be a block the game itself could start them in: one within the spawn radius of the world spawn.
+ * to be a block the game itself could start them in: one within the spawn radius of the world spawn,
+ * with ground the game allows.
  * A blank coordinate keeps the world spawn's own. The height can't be chosen: it comes from the ground.
  */
 public final class CustomSpawn {
@@ -19,6 +20,7 @@ public final class CustomSpawn {
 	private final Integer x;
 	private final Integer z;
 	private double[] spot;
+	private String refusal;
 	private Object[] refused;
 
 	private CustomSpawn(Integer x, Integer z) {
@@ -74,10 +76,18 @@ public final class CustomSpawn {
 		if (x >= worldSpawnX - below && x <= worldSpawnX + above && z >= worldSpawnZ - below && z <= worldSpawnZ + above) {
 			return true;
 		}
+		refusal = "blockspeedrun.spawn.outside";
 		refused = new Object[] {middle(x), middle(z), middle(worldSpawnX - below), middle(worldSpawnX + above),
 				middle(worldSpawnZ - below), middle(worldSpawnZ + above)};
 		BlockSpeedRunClient.LOGGER.warn("{}, {} is outside the spawn radius (X {} to {}, Z {} to {}), so the player starts at the normal spawn", refused);
 		return false;
+	}
+
+	/** The game never starts a player at the chosen block, so they're told that once they're in the world. */
+	public void refuseGround(int worldSpawnX, int worldSpawnZ) {
+		refusal = "blockspeedrun.spawn.ground";
+		refused = new Object[] {middle(x(worldSpawnX)), middle(z(worldSpawnZ))};
+		BlockSpeedRunClient.LOGGER.warn("The game never starts a player at {}, {}, so the player starts at the normal spawn", refused);
 	}
 
 	/** The coordinate of the middle of a block, as it's typed. */
@@ -85,7 +95,12 @@ public final class CustomSpawn {
 		return block >= 0 ? block + ".5" : "-" + (-block - 1) + ".5";
 	}
 
-	/** The chosen X and Z, then the allowed range of each, if the choice was outside the radius. Otherwise null. */
+	/** The message that says why the choice was refused, or null if it wasn't. */
+	public String refusal() {
+		return refusal;
+	}
+
+	/** What goes in that message: the chosen X and Z, then the allowed range of each if the choice was outside the radius. */
 	public Object[] refused() {
 		return refused;
 	}
