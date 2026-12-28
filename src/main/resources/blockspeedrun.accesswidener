@@ -1,3 +1,5 @@
 accessWidener	v2	named
 accessible	field	net/minecraft/client/gui/AchievementNotification	achievement	Lnet/minecraft/advancement/Achievement;
 accessible	field	net/minecraft/client/gui/AchievementNotification	time	J
+accessible	field	net/minecraft/client/MinecraftClient	paused	Z
+accessible	method	net/minecraft/world/WorldSaveHandler	method_198	()Ljava/io/File;

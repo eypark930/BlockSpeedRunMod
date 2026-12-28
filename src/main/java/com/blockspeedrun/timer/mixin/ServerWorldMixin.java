@@ -37,11 +37,10 @@ public abstract class ServerWorldMixin {
 		int z = spawn.z(properties.getSpawnZ());
 		if (!spawn.isInRadius(properties.getSpawnX(), properties.getSpawnZ(), CustomSpawn.RADIUS, CustomSpawn.RADIUS - 1)) return;
 		for (int y = world.getMaxBuildHeight() - 1; y >= 0; y--) {
-			Block block = world.getBlock(x, y, z);
-			Material material = block.getMaterial();
+			Material material = world.getMaterial(x, y, z);
 			if (!material.blocksMovement() && !material.isFluid()) continue;
 			// Not every block is a full block high, and falling onto it would start the timer.
-			Box box = block.getBoundingBox(world, x, y, z);
+			Box box = Block.BLOCKS[world.getBlock(x, y, z)].getBoundingBox(world, x, y, z);
 			spawn.setSpot(x + 0.5, box == null ? y + 1 : box.maxY, z + 0.5);
 			return;
 		}

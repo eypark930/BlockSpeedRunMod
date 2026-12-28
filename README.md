@@ -1,6 +1,6 @@
 # BlockSpeedRun Timer
 
-A [Legacy Fabric](https://legacyfabric.net) mod for **Minecraft 1.7.10** that times item and achievement speedruns for [BlockSpeedRun](https://blockspeedrun.com). This branch is the 1.7.10 version; the one for current Minecraft is on `main`, and both work the same way.
+A [Legacy Fabric](https://legacyfabric.net) mod for **Minecraft 1.6.4** that times item and achievement speedruns for [BlockSpeedRun](https://blockspeedrun.com). This branch is the 1.6.4 version; the one for current Minecraft is on `main`, and both work the same way.
 
 1. On the title screen, click **BlockSpeedRun** (or press **B** in game) and pick any block or item, or click **Show: Items** at the top left to pick an achievement instead.
 2. Create a new world. If you left the seed box empty (Random Seed), the timer starts the moment the world appears. If you typed a seed (Set Seed), it waits at 0.000 until you first move (or get moved), look around or press a key in the world.
@@ -16,7 +16,7 @@ Shown in the top-right corner, below the achievement popup so that never covers 
 Both clocks start together. When depends on the seed box on the Create New World screen:
 
 - **Empty, or `0`, which this version also treats as empty (Random Seed):** when the world loads, meaning the first frame you see the world after the loading screen. Standing still counts.
-- **Filled in (Set Seed):** on your **first input or movement** in the new world: a movement, jump, sneak or sprint key, attacking or using, opening the inventory, dropping an item, picking a hotbar slot, scrolling the hotbar, or turning the camera. Until then the timer shows 0.000 and *Starts when you move*. Movement you didn't cause starts it too, such as falling after spawning in the air, or being pushed by a mob or water. If you get the item before the clocks start, the run ends right away at 0.001 IGT and RTA. Chat, the player list, F3, screenshots and the pause menu don't start it.
+- **Filled in (Set Seed):** on your **first input or movement** in the new world: a movement, jump or sneak key, attacking or using, opening the inventory, dropping an item, picking a hotbar slot, scrolling the hotbar, or turning the camera. Until then the timer shows 0.000 and *Starts when you move*. Movement you didn't cause starts it too, such as falling after spawning in the air, or being pushed by a mob or water. If you get the item before the clocks start, the run ends right away at 0.001 IGT and RTA. Chat, the player list, F3, screenshots and the pause menu don't start it.
 
 *Re-Create* fills in the old world's seed, so it counts as a Set Seed. The mod can't tell how a server's seed was picked, so on a server both clocks start on your first input or movement. The Random Seed / Set Seed button in the picker only chooses which leaderboard you see and submit to; it doesn't change when the timer starts.
 
@@ -33,9 +33,11 @@ Only a **new** world starts the timer: rejoining an old singleplayer world doesn
 
 **Show: Items** at the top left of the picker switches the grid to every achievement in this version of Minecraft, and back. Point at one to see what it asks for. The timer, leaderboards and submit link work the same way as for items.
 
-- The timer stops when the game says the achievement is completed. One you already completed in this world can't be the target there, since it can't be completed twice.
-- **All Achievements** is the first in the grid. Its timer only stops once all 33 are completed in the same world, and shows how many are done. Versions with different achievements have their own leaderboard: this one's is *All Achievements (1.7)*.
-- An All Achievements run needs a world where none were completed when it began.
+- This version of Minecraft keeps one list of achievements for all your worlds together, and only shows its popup the first time. The mod keeps its own list for each world, so you can race for one you already have. Like in the game, an achievement only counts once the one before it is done, and here that has to be in the same world: *Getting Wood* needs *Taking Inventory* first.
+- The timer stops when you complete the achievement in this world. One you already completed in this world can't be the target there.
+- For your video, the rules ask for an empty achievements screen at the start. Before the run, close Minecraft and move the `stats` folder out of your `.minecraft` folder. Put it back later to have your old achievements again.
+- **All Achievements** is the first in the grid. Its timer only stops once all 27 are completed in the same world, and shows how many are done. Versions with different achievements have their own leaderboard: this one's is *All Achievements (1.1–1.6)*.
+- An All Achievements run needs a world that was created with the mod installed, and where none were completed when it began.
 - You don't have to finish it in one sitting. Leave the singleplayer world and the run carries on when you come back: RTA kept counting while you were away, IGT didn't. It's kept in `blockspeedrun-run.json` in the world's folder. Other runs, and runs on a server, are abandoned when you leave.
 
 ## Choosing your spawn (Set Seed)
@@ -49,7 +51,6 @@ In a Set Seed world you can choose where you start. On the Create New World scre
 - Leave one box blank to keep the world spawn's own X or Z. Leave both blank for the normal spawn.
 - The world spawn doesn't move, so compasses still point to it and you respawn around it as usual.
 - Spawning on water or anything else you sink into or fall off counts as movement, so the timer starts right away.
-- With the Atum mod, fill in the boxes below the seed in Atum's own options. Every reset on that seed then starts there.
 
 ## The recap
 
@@ -97,7 +98,7 @@ Found a bug, or have an idea for the mod? Tell us in the [BlockSpeedRun Discord]
 
 ## Installing
 
-Put the jar in your `mods` folder, using Fabric Loader 0.14.0 or newer for Minecraft 1.7.10, installed with the [Legacy Fabric installer](https://legacyfabric.net). It doesn't work with Forge. Nothing else is needed: the parts of Legacy Fabric API it uses are inside the jar. It runs on Java 8.
+Put the jar in your `mods` folder, using Fabric Loader 0.14.0 or newer for Minecraft 1.6.4, installed with the [Legacy Fabric installer](https://legacyfabric.net). It doesn't work with Forge. Nothing else is needed: the parts of Legacy Fabric API it uses are inside the jar. It runs on Java 8.
 
 ## Building
 
@@ -105,12 +106,17 @@ Needs only a JDK 21+ to start Gradle: the build downloads the Java it needs (`gr
 
 ```bash
 ./gradlew build        # build/libs/blockspeedrun-timer-<version>.jar
-./gradlew runClient    # start Minecraft 1.7.10 with the mod
+./gradlew runClient    # start Minecraft 1.6.4 with the mod
 ```
 
-### Notes for 1.7.10
+### Notes for 1.6.4
 
-- The code is the same for 1.12.2, 1.8.9 and 1.7.10, apart from `Game` (every call that differs between them) and a few mixin signatures.
+- The code is close to 1.12.2, 1.8.9 and 1.7.10. Most calls that differ are in `Game`, and the rest is what Minecraft only got in 1.7:
+  - Chat here is plain text. The `chat` package has the small part of 1.7's text classes the mod uses, and `ChatLinks` makes pieces of a message clickable by hiding a number in front of each word, as color codes.
+  - Items only have a number. `assets/blockspeedrun/item_names.properties` has the name 1.7 gave each one.
+  - Achievements are kept for all worlds together. `WorldAchievements` keeps a list for each world, in `blockspeedrun-achievements.json` in the world's folder.
+- There is no Atum for this version, so the parts for it are left out.
+- `legacy-fabric-keybindings-api-v1-common-1.5.2` in `build.gradle` is needed for 1.6.4 too: without it the game crashes at the title screen.
 - It is compiled for Java 8 with Legacy Fabric's Yarn names. No `java.net.http`, records, `List.of` and so on.
 - Before 1.13 many items shared one id and were told apart by a damage value. `ItemIds` turns both into the ids the website uses, with the table in `assets/blockspeedrun/item_ids.properties`.
 - `MinecraftClientMixin` marks the moment a world is created, which is how the mod tells a new world from an old one. `CreateWorldScreenMixin` reads the seed box at that moment, and `GameRendererMixin` notices the first frame without the loading screen.

@@ -13,13 +13,6 @@ base {
 loom {
 	accessWidenerPath = file("src/main/resources/blockspeedrun.accesswidener")
 
-	runs {
-		client {
-			// 1.7.10 doesn't start without it.
-			programArgs "--userProperties", "{}"
-		}
-	}
-
 	mods {
 		"blockspeedrun" {
 			sourceSet sourceSets.main
@@ -37,6 +30,7 @@ dependencies {
 	// The few parts of Legacy Fabric API the mod needs, packed inside the jar: no separate download.
 	["legacy-fabric-api-base", "legacy-fabric-api-base-common",
 			"legacy-fabric-keybindings-api-v1", "legacy-fabric-keybindings-api-v1-common",
+			"legacy-fabric-keybindings-api-v1-common-1.5.2",
 			"legacy-fabric-resource-loader-v1", "legacy-fabric-resource-loader-v1-common",
 			"legacy-fabric-logger-api-v1"].each {
 		def module = legacy.apiModule(it, project.legacy_fabric_api_version)
@@ -58,7 +52,7 @@ java {
 	withSourcesJar()
 }
 
-// Minecraft 1.7.10 runs on Java 8, so the mod has to as well.
+// Minecraft 1.6.4 runs on Java 8, so the mod has to as well.
 tasks.withType(JavaCompile).configureEach {
 	it.options.release = 8
 	it.options.encoding = "UTF-8"

@@ -3,9 +3,10 @@
 	"package": "com.blockspeedrun.timer.mixin",
 	"compatibilityLevel": "JAVA_8",
 	"client": [
-		"AtumMixin",
-		"AtumOptionScreenMixin",
-		"ClientPlayNetworkHandlerMixin",
+		"ChatHudAccessor",
+		"ChatScreenMixin",
+		"ClientLoopbackPlayNetworkHandlerMixin",
+		"ClientPlayerEntityMixin",
 		"ControllablePlayerEntityMixin",
 		"CreateWorldScreenMixin",
 		"GameRendererMixin",

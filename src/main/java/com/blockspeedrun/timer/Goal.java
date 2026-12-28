@@ -83,7 +83,7 @@ public final class Goal {
 		if (isItem()) return id;
 		if (isAll()) return I18n.translate("blockspeedrun.goal.all_description", Advancements.total());
 		// "Taking Inventory" names the key to press.
-		return I18n.translate(advancement.description, GameOptions.getFormattedNameForKeyCode(MinecraftClient.getInstance().options.inventoryKey.getCode()));
+		return I18n.translate(advancement.description, GameOptions.getFormattedNameForKeyCode(MinecraftClient.getInstance().options.inventoryKey.code));
 	}
 
 	/** Whether a search for this text, in lower case, finds the goal. */

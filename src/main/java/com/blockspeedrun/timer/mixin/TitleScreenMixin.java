@@ -18,7 +18,7 @@ public abstract class TitleScreenMixin extends Screen {
 	@Unique
 	private static final int BLOCKSPEEDRUN_BUTTON = 26107;
 
-	@SuppressWarnings("unchecked") // 1.7.10 has a plain List here.
+	@SuppressWarnings("unchecked") // This version has a plain List here.
 	@Inject(method = "init", at = @At("TAIL"))
 	private void blockspeedrun$addButton(CallbackInfo ci) {
 		buttons.add(new ButtonWidget(BLOCKSPEEDRUN_BUTTON, width / 2 + 104, height / 4 + 48, 98, 20,

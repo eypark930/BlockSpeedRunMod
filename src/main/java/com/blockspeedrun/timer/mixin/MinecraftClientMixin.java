@@ -17,7 +17,7 @@ public abstract class MinecraftClientMixin {
 	}
 
 	/** Marks the moment a new singleplayer world is created, so only new worlds start the timer. */
-	@Inject(method = "startIntegratedServer", at = @At("HEAD"))
+	@Inject(method = "method_2935", at = @At("HEAD"))
 	private void blockspeedrun$onStartWorld(String folder, String name, LevelInfo info, CallbackInfo ci) {
 		// Opening a world that already exists comes without level info.
 		if (info != null) BlockSpeedRunClient.onWorldCreated();

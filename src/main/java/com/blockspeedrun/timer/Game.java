@@ -1,35 +1,32 @@
 package com.blockspeedrun.timer;
 
-import net.minecraft.advancement.Achievement;
-import net.minecraft.advancement.AchievementsAndCriterions;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.client.render.DiffuseLighting;
 import net.minecraft.client.render.item.ItemRenderer;
-import net.minecraft.client.sound.PositionedSoundInstance;
 import net.minecraft.client.util.Window;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
-import net.minecraft.text.ClickEvent;
-import net.minecraft.text.ClickEventAction;
-import net.minecraft.text.HoverEvent;
-import net.minecraft.text.HoverEventAction;
-import net.minecraft.text.LiteralText;
-import net.minecraft.util.Identifier;
 import net.minecraft.util.math.MathHelper;
 import org.lwjgl.opengl.GL11;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.Executors;
+import java.util.Properties;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 
-/** Everything that is different between the old versions of Minecraft (1.7.10, 1.8.9, 1.12.2). */
+/** The calls that differ between the old versions of Minecraft (1.6.4, 1.7.10, 1.8.9, 1.12.2). */
 public final class Game {
 	public static final boolean SPLASH_POTIONS_ARE_POTIONS = true;
 	private static final int GL_RESCALE_NORMAL = 32826;
 	private static final ItemRenderer ITEMS = new ItemRenderer();
+	private static final Properties ITEM_NAMES = loadItemNames();
+	private static final Queue<Runnable> TASKS = new ConcurrentLinkedQueue<>();
 
 	private Game() {
 	}
@@ -49,42 +46,53 @@ public final class Game {
 		return !player.world.doesBoxCollide(player, player.boundingBox.method_592(x, y - 0.05, z)).isEmpty();
 	}
 
-	/** The ids of the achievements the server says the player has in this world. */
-	public static List<String> completedAchievements(MinecraftClient client) {
-		List<String> completed = new ArrayList<>();
-		for (Object entry : AchievementsAndCriterions.ACHIEVEMENTS) {
-			Achievement achievement = (Achievement) entry;
-			if (client.field_3805.method_6844().hasAchievement(achievement)) completed.add(achievement.name);
-		}
-		return completed;
+	public static boolean isPaused(MinecraftClient client) {
+		return client.paused;
 	}
 
-	/** Runs the task on the game's main thread. */
+	/** Runs the task on the game's main thread, in the next tick. */
 	public static void runOnMainThread(MinecraftClient client, Runnable task) {
-		client.execute(Executors.callable(task));
+		TASKS.add(task);
+	}
+
+	static void runQueuedTasks() {
+		for (Runnable task = TASKS.poll(); task != null; task = TASKS.poll()) task.run();
 	}
 
 	public static Window window(MinecraftClient client) {
-		return new Window(client, client.width, client.height);
+		return new Window(client.options, client.width, client.height);
 	}
 
 	public static boolean isEmpty(ItemStack stack) {
 		return stack == null;
 	}
 
+	private static Properties loadItemNames() {
+		Properties names = new Properties();
+		try (InputStream in = Game.class.getResourceAsStream("/assets/blockspeedrun/item_names.properties")) {
+			names.load(in);
+		} catch (IOException e) {
+			throw new IllegalStateException("Could not read item_names.properties", e);
+		}
+		return names;
+	}
+
+	/** The id the item got in 1.7; here items only have a number. An item from another mod is "unknown:" and its number. */
 	public static String registryId(Item item) {
-		return String.valueOf(Item.REGISTRY.getId(item));
+		String name = ITEM_NAMES.getProperty(String.valueOf(item.id));
+		return name == null ? "unknown:" + item.id : "minecraft:" + name;
 	}
 
 	/** Every kind of every item, in the order the game lists them. */
 	public static List<ItemStack> allStacks() {
 		List<ItemStack> stacks = new ArrayList<>();
-		for (Object entry : Item.REGISTRY) {
-			Item item = (Item) entry;
+		for (Item item : Item.ITEMS) {
+			// Also skips blocks that can't be held, like redstone on the ground.
+			if (item == null || registryId(item).startsWith("unknown:")) continue;
 			// Spawn eggs can't be obtained in survival, and they are all one item here.
 			if (registryId(item).equals("minecraft:spawn_egg")) continue;
 			List<ItemStack> kinds = new ArrayList<>();
-			if (item.getItemGroup() != null) item.appendItemStacks(item, item.getItemGroup(), kinds);
+			if (item.getItemGroup() != null) item.method_3345(item.id, item.getItemGroup(), kinds);
 			addKinds(stacks, item, kinds);
 		}
 		return stacks;
@@ -105,19 +113,7 @@ public final class Game {
 	}
 
 	public static void playFinishSound(MinecraftClient client) {
-		client.getSoundManager().play(PositionedSoundInstance.master(new Identifier("random.levelup"), 1.0F));
-	}
-
-	public static ClickEvent openUrl(String url) {
-		return new ClickEvent(ClickEventAction.OPEN_URL, url);
-	}
-
-	public static ClickEvent runCommand(String command) {
-		return new ClickEvent(ClickEventAction.RUN_COMMAND, command);
-	}
-
-	public static HoverEvent showText(String text) {
-		return new HoverEvent(HoverEventAction.SHOW_TEXT, new LiteralText(text));
+		client.field_3759.playSound("random.levelup", 1.0F, 1.0F);
 	}
 
 	/** How far down the achievement popup in the top-right corner reaches: 1 slot while there is one. */
@@ -138,7 +134,7 @@ public final class Game {
 		GL11.glEnable(GL_RESCALE_NORMAL);
 		GL11.glEnable(GL11.GL_DEPTH_TEST);
 		DiffuseLighting.enable();
-		ITEMS.method_6920(client.textRenderer, client.getTextureManager(), stack, x, y);
+		ITEMS.method_5764(client.textRenderer, client.getTextureManager(), stack, x, y);
 		DiffuseLighting.disable();
 		GL11.glDisable(GL_RESCALE_NORMAL);
 		GL11.glEnable(GL11.GL_ALPHA_TEST);
@@ -162,9 +158,26 @@ public final class Game {
 		GL11.glPopMatrix();
 	}
 
-	/** Tooltips leave the lighting on, which would darken whatever is drawn next. */
-	public static void endTooltip() {
-		DiffuseLighting.disable();
-		GL11.glDisable(GL_RESCALE_NORMAL);
+	/** Draws a tooltip next to the mouse, in front of everything. Only screens with an inventory have their own in this version. */
+	public static void drawTooltip(TextRenderer font, List<String> lines, int mouseX, int mouseY, int screenWidth, int screenHeight) {
+		if (lines.isEmpty()) return;
+		int width = 0;
+		for (String line : lines) width = Math.max(width, font.getStringWidth(line));
+		int height = lines.size() == 1 ? 8 : lines.size() * 10;
+		int x = mouseX + 12;
+		int y = mouseY - 12;
+		if (x + width + 4 > screenWidth) x = Math.max(4, mouseX - 16 - width);
+		y = Math.max(4, Math.min(y, screenHeight - height - 4));
+		GL11.glDisable(GL11.GL_LIGHTING);
+		GL11.glDisable(GL11.GL_DEPTH_TEST);
+		Draw.fill(x - 3, y - 4, x + width + 3, y + height + 4, 0xF0100010);
+		Draw.fill(x - 4, y - 3, x - 3, y + height + 3, 0xF0100010);
+		Draw.fill(x + width + 3, y - 3, x + width + 4, y + height + 3, 0xF0100010);
+		Draw.outline(x - 3, y - 3, width + 6, height + 6, 0x505000FF);
+		for (int i = 0; i < lines.size(); i++) {
+			// The first line is the title, a little apart from the rest.
+			drawText(font, lines.get(i), x, y + i * 10 + (i > 0 ? 2 : 0), 0xFFFFFFFF, true);
+		}
+		GL11.glEnable(GL11.GL_DEPTH_TEST);
 	}
 }

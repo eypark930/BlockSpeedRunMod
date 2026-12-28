@@ -1,6 +1,5 @@
 blockspeedrun.button.menu=BlockSpeedRun
-key.category.blockspeedrun.keys=BlockSpeedRun
-key.blockspeedrun.open_menu=Open picker
+key.blockspeedrun.open_menu=BlockSpeedRun
 key.blockspeedrun.restart=Restart timer
 blockspeedrun.hud.waiting=Starts in a new world
 blockspeedrun.hud.ready=Starts when you move
@@ -10,7 +9,7 @@ blockspeedrun.goal.all_description=Complete all %s in one world
 blockspeedrun.chat.no_target=Pick an item or achievement first (press B or use the BlockSpeedRun button on the title screen).
 blockspeedrun.chat.already_have=You already have %s, so the timer didn't start.
 blockspeedrun.chat.already_completed=You already completed %s in this world, so it's your target from the next world.
-blockspeedrun.chat.all_needs_new_world=Some achievements were already completed before the run, so start %s in a new world.
+blockspeedrun.chat.all_needs_new_world=Start %s in a new world, before you complete any achievement there.
 blockspeedrun.chat.switched=This run is now for %s. The timer wasn't reset.
 blockspeedrun.chat.already_got=You already got %s during this run, so it's your target from the next world.
 blockspeedrun.chat.run_over=The run in this world is over, so %s is your target from the next world.

@@ -13,7 +13,6 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.ConfirmChatLinkScreen;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.client.gui.widget.IdentifiableBooleanConsumer;
 import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.client.resource.language.I18n;
 import net.minecraft.item.ItemStack;
@@ -37,7 +36,7 @@ import javax.annotation.Nullable;
  * box; the right side shows the selected one's world record and leaderboard from BlockSpeedRun, or the newest
  * runs submitted to the site.
  */
-public class TargetPickerScreen extends Screen implements IdentifiableBooleanConsumer {
+public class TargetPickerScreen extends Screen {
 	private static final int CELL = 20;
 	private static final int ROW = 12;
 	/** How wide an advancement's description gets before it goes on to the next line. */
@@ -187,7 +186,7 @@ public class TargetPickerScreen extends Screen implements IdentifiableBooleanCon
 		reload();
 	}
 
-	@SuppressWarnings("unchecked") // 1.7.10 has a plain List here.
+	@SuppressWarnings("unchecked") // This version has a plain List here.
 	private ButtonWidget button(int id, int x, int y, int w, String label) {
 		ButtonWidget button = new ButtonWidget(id, x, y, w, 20, label);
 		buttons.add(button);
@@ -507,9 +506,7 @@ public class TargetPickerScreen extends Screen implements IdentifiableBooleanCon
 			Draw.text(textRenderer, I18n.translate("blockspeedrun.picker.search"), searchX + 8, searchY + 4, DARK, true);
 		}
 		if (hovered != null) {
-			if (hovered.isItem()) renderTooltip(hovered.icon(), mx, my);
-			else renderTooltip(tooltip(hovered), mx, my);
-			Game.endTooltip();
+			Game.drawTooltip(textRenderer, tooltip(hovered), mx, my, width, height);
 		}
 	}
 
@@ -651,10 +648,11 @@ public class TargetPickerScreen extends Screen implements IdentifiableBooleanCon
 		Draw.text(textRenderer, time, timeX, y, WHITE, false);
 	}
 
-	/** An advancement's name and what to do for it. */
+	/** An item's name, or an advancement's name and what to do for it. */
 	private List<String> tooltip(Goal goal) {
 		List<String> lines = new ArrayList<>();
 		lines.add(goal.name());
+		if (goal.isItem()) return lines;
 		for (Object line : textRenderer.wrapLines(goal.description(), TOOLTIP_WIDTH)) lines.add(Formatting.GRAY + (String) line);
 		return lines;
 	}

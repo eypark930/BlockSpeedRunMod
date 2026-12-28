@@ -2,10 +2,15 @@ package com.blockspeedrun.timer;
 
 import com.blockspeedrun.timer.api.ApiModels;
 import com.blockspeedrun.timer.api.BlockSpeedRunApi;
+import com.blockspeedrun.timer.chat.ClickEvent;
+import com.blockspeedrun.timer.chat.LiteralText;
+import com.blockspeedrun.timer.chat.Text;
+import com.blockspeedrun.timer.chat.TranslatableText;
 import com.blockspeedrun.timer.screen.TargetPickerScreen;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
 import net.legacyfabric.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.minecraft.advancement.Achievement;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.option.GameOptions;
@@ -13,19 +18,13 @@ import net.minecraft.client.option.KeyBinding;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.entity.player.PlayerInventory;
 import net.minecraft.item.ItemStack;
-import net.minecraft.text.LiteralText;
-import net.minecraft.text.Text;
-import net.minecraft.text.TranslatableText;
 import net.minecraft.util.Formatting;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
+import net.minecraft.world.WorldSaveHandler;
 import org.lwjgl.input.Keyboard;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collection;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,7 +33,7 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 	public static final String MOD_ID = "blockspeedrun";
 	/** The BlockSpeedRun Discord server; this invite never expires. */
 	public static final String DISCORD_URL = "https://discord.gg/mPwPDSJuzE";
-	public static final Logger LOGGER = LogManager.getLogger("BlockSpeedRun");
+	public static final Log LOGGER = new Log();
 	public static final String VERSION = FabricLoader.getInstance().getModContainer(MOD_ID)
 			.map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse("dev");
 	/** The version of the game, e.g. "1.21.11". */
@@ -75,7 +74,7 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 	private static long worldCreatedAt;
 	/** What the seed box held when "Create New World" was pressed, until that world is created; or null. */
 	private static String seedBox;
-	/** Whether the new world got a random seed: the seed box was empty, or Atum is set to random seeds. */
+	/** Whether the new world got a random seed: the seed box was empty. */
 	private static boolean seedLeftEmpty;
 	/** System.nanoTime() at the first frame that showed the world after joining, or 0. */
 	private static long worldSeenAt;
@@ -84,8 +83,6 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 	/** Where a run for every advancement is kept while the player is away from this world; null outside singleplayer. */
 	private static Path runFile;
 	private static int ticksSinceSave;
-	/** Whether the server has said yet which advancements are completed. It does so just after the inventory. */
-	private static boolean advancementsKnown;
 	/** Where the server last put the player. */
 	private static double serverX, serverY, serverZ;
 	/** How many more ticks the player may still be where they sank to while their chunk was missing. */
@@ -96,18 +93,16 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		ModConfig.load();
 		BlockSpeedRunApi.items(); // warm the cache so the picker opens with records already loaded
 
-		String category = "key.category.blockspeedrun.keys";
 		openMenuKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-				"key.blockspeedrun.open_menu", Keyboard.KEY_B, category));
+				"key.blockspeedrun.open_menu", Keyboard.KEY_B));
 		restartKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-				"key.blockspeedrun.restart", Keyboard.KEY_NONE, category));
+				"key.blockspeedrun.restart", Keyboard.KEY_NONE));
 	}
 
 	/** Called when the player joins a world or server. */
 	public static void onJoin() {
 		TIMER.reset();
-		Advancements.setCompleted(Collections.emptySet());
-		advancementsKnown = false;
+		WorldAchievements.onJoin();
 		recapNumber++;
 		pendingStart = true;
 		inventorySynced = false;
@@ -139,15 +134,10 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		if (TIMER.state() == SpeedrunTimer.State.READY || TIMER.state() == SpeedrunTimer.State.RUNNING) TIMER.reset();
 	}
 
-	/** Called when the server says which advancements are completed: once after joining, then whenever that changes. */
-	public static void onAdvancements(Collection<String> completed) {
-		Advancements.setCompleted(completed);
+	/** Called when the player does what an achievement asks for, also if they completed it before. */
+	public static void onAchieved(Achievement achievement) {
 		MinecraftClient client = MinecraftClient.getInstance();
-		if (Game.player(client) == null) return;
-		if (!advancementsKnown) {
-			advancementsKnown = true;
-			if (!client.isInSingleplayer() && !completed.isEmpty()) refuseIfCompleted(client);
-		}
+		if (Game.player(client) == null || !WorldAchievements.onAchieved(client, achievement)) return;
 		// Items may have arrived since the last tick; the recap needs them too.
 		recordObtained(Game.player(client));
 		finishIfObtained(client);
@@ -155,6 +145,7 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 
 	/** Called at the end of every client tick. */
 	public static void tick(MinecraftClient client) {
+		Game.runQueuedTasks();
 		while (openMenuKey.wasPressed()) {
 			if (client.currentScreen == null) client.setScreen(new TargetPickerScreen(null));
 		}
@@ -173,11 +164,18 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 			seedLeftEmpty = false;
 			if (client.isInSingleplayer()) {
 				runFile = worldFolder(client).resolve("blockspeedrun-run.json");
+				Path achievements = worldFolder(client).resolve("blockspeedrun-achievements.json");
 				// Singleplayer: only a world created just now counts, or one where a run for every advancement was left.
-				if (created != 0 && System.nanoTime() - created < CREATE_TIMEOUT_NANOS) startRun(client, false, randomSeed);
-				else resumeRun(client);
+				if (created != 0 && System.nanoTime() - created < CREATE_TIMEOUT_NANOS) {
+					WorldAchievements.startWorld(achievements);
+					startRun(client, false, randomSeed);
+				} else {
+					WorldAchievements.loadWorld(achievements);
+					resumeRun(client);
+				}
 			} else if (client.world.getLastUpdateTime() < NEW_SERVER_WORLD_TICKS) {
 				// A server doesn't say how its seed was picked: wait for the first input or movement.
+				WorldAchievements.startWorld(null);
 				startRun(client, false, false);
 			}
 		}
@@ -185,30 +183,20 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		// A key held since the world loaded (e.g. W) moves the player without a fresh key press.
 		if (TIMER.state() == SpeedrunTimer.State.READY) {
 			KeyBinding held = gameplayKeyDown(client);
-			if (held != null) onPlayerInput("held " + held.getTranslationKey());
+			if (held != null) onPlayerInput("held " + held.translationKey);
 		}
 		// So does anything that moves the player without a key: a fall after spawning in the air, water, a mob's push.
-		if (!client.isPaused() && !isSinking(player) && worldSeenAt != 0 && hasMoved(player)) startSetSeedRun(client, "movement");
+		if (!Game.isPaused(client) && !isSinking(player) && worldSeenAt != 0 && hasMoved(player)) startSetSeedRun(client, "movement");
 
 		// Back in a world with a run that was left, IGT waits for the world to come into view.
-		TIMER.setPaused(client.isPaused() || worldSeenAt == 0);
+		TIMER.setPaused(Game.isPaused(client) || worldSeenAt == 0);
 		recordObtained(Game.player(client));
 		finishIfObtained(client);
 		if (++ticksSinceSave >= SAVE_TICKS) saveRun();
 	}
 
-	/** Takes back a run on a server that was armed before we knew what the player had completed there earlier. */
-	private static void refuseIfCompleted(MinecraftClient client) {
-		startedClean = Advancements.completedCount() == 0;
-		Goal target = TIMER.inProgress() ? Goal.of(TIMER.targetItem()) : null;
-		if (target == null || target.isItem()) return;
-		if (target.isAll() ? startedClean : !isReached(Game.player(client), target)) return;
-		chat(client, prefix().append(new TranslatableText(target.isAll() ? "blockspeedrun.chat.all_needs_new_world" : "blockspeedrun.chat.already_completed", target.name())));
-		TIMER.reset();
-	}
-
 	private static Path worldFolder(MinecraftClient client) {
-		return client.getServer().worlds[0].getSaveHandler().getWorldFolder().toPath();
+		return ((WorldSaveHandler) client.getServer().worlds[0].getSaveHandler()).method_198().toPath();
 	}
 
 	/** Saves a run for every advancement, so the player can leave the world and carry on later. */
@@ -342,7 +330,7 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 	public static void onPlayerInput(String source) {
 		MinecraftClient client = MinecraftClient.getInstance();
 		if (Game.player(client) == null) return;
-		if (client.currentScreen != null || client.isPaused()) return;
+		if (client.currentScreen != null || Game.isPaused(client)) return;
 		startSetSeedRun(client, source);
 	}
 
@@ -389,9 +377,14 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 	/** Called with the code of a key or mouse button pressed in game (not in a menu). */
 	public static void onKeyPressed(int key) {
 		if (key == Keyboard.KEY_NONE || TIMER.state() != SpeedrunTimer.State.READY) return;
+		// The hotbar slots are always on the number keys in this version.
+		if (key >= Keyboard.KEY_1 && key <= Keyboard.KEY_9) {
+			onPlayerInput("hotbar slot");
+			return;
+		}
 		for (KeyBinding mapping : gameplayKeys(MinecraftClient.getInstance())) {
-			if (mapping.getCode() == key) {
-				onPlayerInput(mapping.getTranslationKey());
+			if (mapping.code == key) {
+				onPlayerInput(mapping.translationKey);
 				return;
 			}
 		}
@@ -399,7 +392,7 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 
 	private static KeyBinding gameplayKeyDown(MinecraftClient client) {
 		for (KeyBinding mapping : gameplayKeys(client)) {
-			if (mapping.isPressed()) return mapping;
+			if (mapping.pressed) return mapping;
 		}
 		return null;
 	}
@@ -408,38 +401,16 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 	private static List<KeyBinding> gameplayKeys(MinecraftClient client) {
 		GameOptions o = client.options;
 		List<KeyBinding> keys = new ArrayList<>(Arrays.asList(o.forwardKey, o.leftKey, o.backKey, o.rightKey, o.jumpKey,
-				o.sneakKey, o.sprintKey, o.inventoryKey, o.dropKey, o.useKey, o.attackKey, o.pickItemKey));
-		keys.addAll(Arrays.asList(o.hotbarKeys));
+				o.sneakKey, o.inventoryKey, o.dropKey, o.useKey, o.attackKey, o.pickItemKey));
 		return keys;
 	}
 
 	/** Called when a new singleplayer world is created. */
 	public static void onWorldCreated() {
 		String seed = seedBox;
-		if (seed == null) {
-			seed = atumSeed();
-			if (seed != null) CustomSpawn.choose(isSetSeed(seed), CustomSpawn.Fields.forAtum());
-		}
 		seedBox = null;
 		seedLeftEmpty = seed != null && !isSetSeed(seed);
 		worldCreatedAt = System.nanoTime();
-	}
-
-	/**
-	 * The seed the Atum mod resets with, empty for random seeds, or null if Atum isn't resetting.
-	 * On this version Atum creates its worlds without pressing "Create New World".
-	 */
-	private static String atumSeed() {
-		if (!FabricLoader.getInstance().isModLoaded("atum")) return null;
-		try {
-			Class<?> atum = Class.forName("me.voidxwalker.autoreset.Atum");
-			if (!atum.getField("isRunning").getBoolean(null)) return null;
-			String seed = (String) atum.getField("seed").get(null);
-			return seed == null ? "" : seed;
-		} catch (ReflectiveOperationException | ClassCastException e) {
-			LOGGER.warn("Couldn't read Atum's seed, so this run waits for the first input", e);
-			return null;
-		}
 	}
 
 	/** Whether a world created with this in the seed box gets a set seed, not a random one. */
@@ -476,7 +447,7 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		}
 		boolean newSetSeedWorld = !manual && !onWorldLoad && client.isInSingleplayer();
 		// Some were completed before the run, so it can't be for all of them. A run in progress carries on.
-		if (target.isAll() && Advancements.completedCount() > 0) {
+		if (target.isAll() && !WorldAchievements.isClean()) {
 			chat(client, prefix().append(new TranslatableText("blockspeedrun.chat.all_needs_new_world", target.name())));
 			return;
 		}
@@ -489,7 +460,7 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		recapNumber++;
 		obtained.clear();
 		forgetSavedRun();
-		startedClean = Advancements.completedCount() == 0;
+		startedClean = WorldAchievements.isClean();
 		TIMER.arm(config.targetItem, config.seedType, onWorldLoad);
 		// What the player had before the run doesn't get a time.
 		if (!newSetSeedWorld && Game.player(client) != null) recordObtained(Game.player(client), 0, 0);
@@ -551,8 +522,8 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		String seed = worldSeed(client);
 		if (seed == null) return;
 		Text link = colored(new LiteralText("[" + seed + "]"), Formatting.GREEN);
-		link.getStyle().setUnderline(true).setClickEvent(Game.runCommand("/" + COPY_SEED_COMMAND + " " + seed))
-				.setHoverEvent(Game.showText(new TranslatableText("blockspeedrun.chat.copy_seed").asUnformattedString()));
+		link.getStyle().setUnderline(true).setClickEvent(ClickEvent.runCommand("/" + COPY_SEED_COMMAND + " " + seed))
+				.setHoverEvent(new TranslatableText("blockspeedrun.chat.copy_seed").asUnformattedString());
 		chat(client, prefix().append(new TranslatableText("blockspeedrun.chat.seed", link)));
 	}
 
@@ -667,7 +638,7 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 				+ "\n" + (entry.record == null ? new TranslatableText("blockspeedrun.recap.no_record")
 						: new TranslatableText("blockspeedrun.recap.record", entry.record.time, entry.record.player)).asUnformattedString()
 				+ "\n" + new TranslatableText("blockspeedrun.recap.submit").asUnformattedString();
-		text.getStyle().setClickEvent(Game.openUrl(url)).setHoverEvent(Game.showText(hover));
+		text.getStyle().setClickEvent(ClickEvent.openUrl(url)).setHoverEvent(hover);
 		return text;
 	}
 
@@ -682,12 +653,12 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 
 	private static Text link(String key, Formatting color, String url) {
 		Text text = colored(new TranslatableText(key), color);
-		text.getStyle().setUnderline(true).setClickEvent(Game.openUrl(url)).setHoverEvent(Game.showText(url));
+		text.getStyle().setUnderline(true).setClickEvent(ClickEvent.openUrl(url)).setHoverEvent(url);
 		return text;
 	}
 
 	private static void chat(MinecraftClient client, Text message) {
-		client.inGameHud.getChatHud().addMessage(message);
+		client.inGameHud.getChatHud().addMessage(message.asFormattedString());
 	}
 
 	public static Text prefix() {

@@ -2,11 +2,11 @@ package com.blockspeedrun.timer.mixin;
 
 import com.blockspeedrun.timer.CustomSpawn;
 import net.minecraft.entity.player.ServerPlayerEntity;
-import net.minecraft.network.ClientConnection;
+import net.minecraft.network.Connection;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.PlayerManager;
+import net.minecraft.text.ChatMessage;
 import org.spongepowered.asm.mixin.Final;
-import net.minecraft.text.TranslatableText;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -24,7 +24,7 @@ public abstract class PlayerManagerMixin {
 	private MinecraftServer server;
 
 	@Inject(method = "onPlayerConnect", at = @At("HEAD"))
-	private void blockspeedrun$placeAtCustomSpawn(ClientConnection connection, ServerPlayerEntity player, CallbackInfo ci) {
+	private void blockspeedrun$placeAtCustomSpawn(Connection connection, ServerPlayerEntity player, CallbackInfo ci) {
 		CustomSpawn.Server holder = (CustomSpawn.Server) server;
 		CustomSpawn spawn = holder.blockspeedrun$customSpawn();
 		if (spawn == null) return;
@@ -34,11 +34,11 @@ public abstract class PlayerManagerMixin {
 
 	/** A choice outside the spawn radius is reported once the player can read it. */
 	@Inject(method = "onPlayerConnect", at = @At("RETURN"))
-	private void blockspeedrun$reportCustomSpawn(ClientConnection connection, ServerPlayerEntity player, CallbackInfo ci) {
+	private void blockspeedrun$reportCustomSpawn(Connection connection, ServerPlayerEntity player, CallbackInfo ci) {
 		CustomSpawn.Server holder = (CustomSpawn.Server) server;
 		CustomSpawn spawn = holder.blockspeedrun$customSpawn();
 		if (spawn == null) return;
 		holder.blockspeedrun$clearCustomSpawn();
-		if (spawn.refused() != null) player.sendMessage(new TranslatableText("blockspeedrun.spawn.outside", spawn.refused()));
+		if (spawn.refused() != null) player.method_5505(ChatMessage.createTranslateMessage("blockspeedrun.spawn.outside", spawn.refused()));
 	}
 }

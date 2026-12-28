@@ -16,6 +16,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import java.util.List;
+
 /**
  * Reads the seed box as the world is created: the world itself only keeps the resulting number.
  * Re-Create fills the box with the old world's seed, so that counts as a set seed.
@@ -69,8 +71,9 @@ public abstract class CreateWorldScreenMixin extends Screen {
 	@Inject(method = "render", at = @At("TAIL"))
 	private void blockspeedrun$drawSpawnBoxes(int mouseX, int mouseY, float tickDelta, CallbackInfo ci) {
 		if (!moreOptionsOpen || !blockspeedrun$spawnBoxes.render(mouseX, mouseY)) return;
-		renderTooltip(textRenderer.wrapLines(I18n.translate("blockspeedrun.spawn.tooltip"), 200), mouseX, mouseY);
-		Game.endTooltip();
+		@SuppressWarnings("unchecked") // This version has a plain List here.
+		List<String> tooltip = textRenderer.wrapLines(I18n.translate("blockspeedrun.spawn.tooltip"), 200);
+		Game.drawTooltip(textRenderer, tooltip, mouseX, mouseY, width, height);
 	}
 
 	@Inject(method = "buttonClicked", at = @At("HEAD"))
