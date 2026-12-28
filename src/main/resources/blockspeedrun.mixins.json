@@ -18,6 +18,7 @@
 		"MouseHandlerMixin",
 		"OptionsMixin",
 		"PlayerListMixin",
+		"PlayerRespawnLogicInvoker",
 		"TitleScreenMixin",
 		"ToastManagerAccessor",
 		"ToggleKeyMappingAccessor",
