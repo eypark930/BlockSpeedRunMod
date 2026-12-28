@@ -682,7 +682,7 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 
 	private static Text link(String key, Formatting color, String url) {
 		Text text = colored(new TranslatableText(key), color);
-		text.getStyle().setUnderline(true).setClickEvent(Game.openUrl(url)).setHoverEvent(Game.showText(url));
+		text.getStyle().setUnderline(true).setClickEvent(Game.openUrl(url)).setHoverEvent(Game.showText(BlockSpeedRunApi.shortUrl(url)));
 		return text;
 	}
 
