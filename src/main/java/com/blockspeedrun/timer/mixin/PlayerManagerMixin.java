@@ -1,21 +1,26 @@
 package com.blockspeedrun.timer.mixin;
 
+import com.blockspeedrun.timer.BlockSpeedRunClient;
 import com.blockspeedrun.timer.CustomSpawn;
 import net.minecraft.entity.player.ServerPlayerEntity;
 import net.minecraft.network.ClientConnection;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.PlayerManager;
+import net.minecraft.util.math.Box;
+import net.minecraft.world.World;
+import net.minecraft.world.level.LevelProperties;
 import org.spongepowered.asm.mixin.Final;
 import net.minecraft.text.TranslatableText;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
  * Starts the player exactly where they asked to spawn, in place of the random spot the game picks in the
- * spawn radius. Runs before the player is told where they are, so it isn't a teleport.
+ * spawn radius. The world spawn itself stays where it is. Runs before the player is told where they are, so it isn't a teleport.
  */
 @Mixin(PlayerManager.class)
 public abstract class PlayerManagerMixin {
@@ -28,8 +33,33 @@ public abstract class PlayerManagerMixin {
 		CustomSpawn.Server holder = (CustomSpawn.Server) server;
 		CustomSpawn spawn = holder.blockspeedrun$customSpawn();
 		if (spawn == null) return;
-		double[] spot = spawn.spot();
-		if (spot != null) player.refreshPositionAndAngles(spot[0], spot[1], spot[2], 0.0F, 0.0F);
+		LevelProperties properties = player.world.getLevelProperties();
+		if (!spawn.isInRadius(properties.getSpawnX(), properties.getSpawnZ(), CustomSpawn.RADIUS, CustomSpawn.RADIUS - 1)) return;
+		blockspeedrun$place(player, spawn.x(properties.getSpawnX()), spawn.z(properties.getSpawnZ()));
+	}
+
+	/**
+	 * Puts the player where the game itself would at this X and Z: on the highest block that isn't leaves,
+	 * which can be under water, or higher up if they don't fit there.
+	 */
+	@Unique
+	private static void blockspeedrun$place(ServerPlayerEntity player, int x, int z) {
+		World world = player.world;
+		int y = world.method_3708(x, z);
+		if (y <= 0) {
+			BlockSpeedRunClient.LOGGER.warn("There's nothing to stand on at {}, {}, so the player starts at the normal spawn", x, z);
+			return;
+		}
+		player.refreshPositionAndAngles(x + 0.5, y, z + 0.5, 0.0F, 0.0F);
+		while (!world.doesBoxCollide(player, player.boundingBox).isEmpty() && player.y < 255.0) player.updatePosition(player.x, player.y + 1.0, player.z);
+
+		// Not every block is a full block high, and falling onto it would start the timer.
+		Box box = player.boundingBox;
+		Box below = Box.of(box.minX, box.minY - 1.0, box.minZ, box.maxX, box.minY, box.maxZ);
+		double ground = 0.0;
+		for (Object other : world.doesBoxCollide(player, below)) ground = Math.max(ground, ((Box) other).maxY);
+		if (ground > 0.0) player.updatePosition(player.x, ground, player.z);
+		BlockSpeedRunClient.LOGGER.info("Custom spawn for this set seed world: {}, {}, {}", player.x, player.y, player.z);
 	}
 
 	/** A choice outside the spawn radius is reported once the player can read it. */
