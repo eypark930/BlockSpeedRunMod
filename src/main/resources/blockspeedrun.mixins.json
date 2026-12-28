@@ -16,7 +16,6 @@
 		"MouseInputMixin",
 		"PlayerInventoryMixin",
 		"PlayerManagerMixin",
-		"ServerWorldMixin",
 		"TitleScreenMixin"
 	],
 	"injectors": {
