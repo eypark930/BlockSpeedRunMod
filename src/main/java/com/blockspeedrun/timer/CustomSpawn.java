@@ -18,7 +18,6 @@ public final class CustomSpawn {
 
 	private final Integer x;
 	private final Integer z;
-	private double[] spot;
 	private Object[] refused;
 
 	private CustomSpawn(Integer x, Integer z) {
@@ -88,17 +87,6 @@ public final class CustomSpawn {
 	/** The chosen X and Z, then the allowed range of each, if the choice was outside the radius. Otherwise null. */
 	public Object[] refused() {
 		return refused;
-	}
-
-	/** Remembers the exact spot the player starts at, once the ground there is known. */
-	public void setSpot(double x, double y, double z) {
-		spot = new double[] {x, y, z};
-		BlockSpeedRunClient.LOGGER.info("Custom spawn for this set seed world: {}, {}, {}", x, y, z);
-	}
-
-	/** The x, y and z the player starts at, or null to leave them at the normal spawn. */
-	public double[] spot() {
-		return spot;
 	}
 
 	/** What the spawn boxes on the Create New World screen hold. */
