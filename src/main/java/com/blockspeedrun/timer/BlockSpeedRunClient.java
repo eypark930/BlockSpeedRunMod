@@ -46,6 +46,9 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 	public static final Logger LOGGER = LogManager.getLogger("BlockSpeedRun");
 	public static final String VERSION = FabricLoader.getInstance().getModContainer(MOD_ID)
 			.map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse("dev");
+	/** The version of the game, e.g. "1.21.11". */
+	public static final String MINECRAFT_VERSION = FabricLoader.getInstance().getModContainer("minecraft")
+			.map(c -> c.getMetadata().getVersion().getFriendlyString()).orElse("");
 
 	/** On a server, a world counts as new while it is younger than this many ticks when the player joins. */
 	private static final long NEW_SERVER_WORLD_TICKS = 20 * 30;
@@ -482,7 +485,7 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 				msg.append(new TextComponent(" ")).append(new TranslatableComponent("blockspeedrun.chat.beats_wr")
 						.withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD));
 			}
-			String url = BlockSpeedRunApi.submitUrl(site.id, TIMER.seedType());
+			String url = BlockSpeedRunApi.submitUrl(site.id, TIMER.seedType(), igt, rta, worldSeed(client));
 			msg.append(new TextComponent(" ")).append(new TranslatableComponent("blockspeedrun.chat.submit")
 					.withStyle(s -> s.setColor(ChatFormatting.YELLOW).setUnderlined(true)
 							.setClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, url))
@@ -495,10 +498,15 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		chat(client, msg);
 	}
 
+	/** The seed of the singleplayer world the player is in, or null on a server, which doesn't tell players its seed. */
+	private static String worldSeed(Minecraft client) {
+		return client.hasSingleplayerServer() ? Long.toString(client.getSingleplayerServer().getLevel(DimensionType.OVERWORLD).getSeed()) : null;
+	}
+
 	/** Puts the world's seed in chat, to copy with a click. A server doesn't tell players its seed, so there it says nothing. */
 	private static void announceSeed(Minecraft client) {
-		if (!client.hasSingleplayerServer()) return;
-		String seed = Long.toString(client.getSingleplayerServer().getLevel(DimensionType.OVERWORLD).getSeed());
+		String seed = worldSeed(client);
+		if (seed == null) return;
 		chat(client, prefix().append(new TranslatableComponent("blockspeedrun.chat.seed", new TextComponent("[" + seed + "]")
 				.withStyle(s -> s.setColor(ChatFormatting.GREEN).setUnderlined(true)
 						.setClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/" + COPY_SEED_COMMAND + " " + seed))
@@ -565,6 +573,7 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		if (!worldRecords && topPlaces == 0) return;
 		List<RunRecap.Pickup> pickups = new ArrayList<>(obtained.values());
 		String seedType = "set".equals(TIMER.seedType()) ? "set" : "random";
+		String worldSeed = worldSeed(client);
 		int number = ++recapNumber;
 		BlockSpeedRunApi.items().whenComplete((list, error) -> client.execute(() -> {
 			// Never during another run: it would distract the player.
@@ -576,13 +585,13 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 			RunRecap recap = RunRecap.of(pickups, BlockSpeedRunApi::itemFor, seedType, finishedItem, worldRecords, topPlaces);
 			Component board = new TranslatableComponent("blockspeedrun.picker.seed." + seedType);
 			if (!recap.worldRecords.isEmpty()) {
-				chat(client, prefix().append(new TranslatableComponent("blockspeedrun.recap.world_records", board, recapItems(recap.worldRecords, seedType, false))));
+				chat(client, prefix().append(new TranslatableComponent("blockspeedrun.recap.world_records", board, recapItems(recap.worldRecords, seedType, worldSeed, false))));
 			}
 			if (!recap.firstRuns.isEmpty()) {
-				chat(client, prefix().append(new TranslatableComponent("blockspeedrun.recap.first_runs", board, recapItems(recap.firstRuns, seedType, false))));
+				chat(client, prefix().append(new TranslatableComponent("blockspeedrun.recap.first_runs", board, recapItems(recap.firstRuns, seedType, worldSeed, false))));
 			}
 			if (!recap.topTimes.isEmpty()) {
-				chat(client, prefix().append(new TranslatableComponent("blockspeedrun.recap.top_times", topPlaces, board, recapItems(recap.topTimes, seedType, true))));
+				chat(client, prefix().append(new TranslatableComponent("blockspeedrun.recap.top_times", topPlaces, board, recapItems(recap.topTimes, seedType, worldSeed, true))));
 			}
 			if (recap.isEmpty()) {
 				chat(client, prefix().append(new TranslatableComponent(finishedItem == null ? "blockspeedrun.recap.nothing_ended" : "blockspeedrun.recap.nothing", board)));
@@ -591,17 +600,17 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 	}
 
 	/** The items with their times, separated by commas. */
-	private static Component recapItems(List<RunRecap.Entry> entries, String seedType, boolean places) {
+	private static Component recapItems(List<RunRecap.Entry> entries, String seedType, String worldSeed, boolean places) {
 		Component items = new TextComponent("");
 		for (RunRecap.Entry entry : entries) {
 			if (entry != entries.get(0)) items.append(new TextComponent(", ").withStyle(ChatFormatting.GRAY));
-			items.append(recapItem(entry, seedType, places));
+			items.append(recapItem(entry, seedType, worldSeed, places));
 		}
 		return items;
 	}
 
 	/** One item with its time, and its place or the record it beat. Click it to submit the run. */
-	private static Component recapItem(RunRecap.Entry entry, String seedType, boolean places) {
+	private static Component recapItem(RunRecap.Entry entry, String seedType, String worldSeed, boolean places) {
 		Component text = new TextComponent("");
 		if (places) text.append(new TextComponent("#" + entry.place + " ").withStyle(ChatFormatting.GOLD));
 		text.append(itemName(targetItem(entry.pickup.itemId)).copy().withStyle(ChatFormatting.WHITE));
@@ -609,7 +618,7 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 		if (!places && entry.record != null) {
 			text.append(new TextComponent(" ")).append(new TranslatableComponent("blockspeedrun.recap.was", entry.record.time).withStyle(ChatFormatting.GRAY));
 		}
-		String url = BlockSpeedRunApi.submitUrl(entry.site.id, seedType);
+		String url = BlockSpeedRunApi.submitUrl(entry.site.id, seedType, entry.pickup.igtMs, entry.pickup.rtaMs, worldSeed);
 		String hover = new TranslatableComponent("blockspeedrun.recap.times", TimeFormat.format(entry.pickup.igtMs), TimeFormat.format(entry.pickup.rtaMs)).getString()
 				+ "\n" + (entry.record == null ? new TranslatableComponent("blockspeedrun.recap.no_record")
 						: new TranslatableComponent("blockspeedrun.recap.record", entry.record.time, entry.record.player)).getString()
