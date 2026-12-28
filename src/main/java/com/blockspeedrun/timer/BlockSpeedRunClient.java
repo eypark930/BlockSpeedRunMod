@@ -653,7 +653,7 @@ public class BlockSpeedRunClient implements ClientModInitializer {
 
 	private static Text link(String key, Formatting color, String url) {
 		Text text = colored(new TranslatableText(key), color);
-		text.getStyle().setUnderline(true).setClickEvent(ClickEvent.openUrl(url)).setHoverEvent(url);
+		text.getStyle().setUnderline(true).setClickEvent(ClickEvent.openUrl(url)).setHoverEvent(BlockSpeedRunApi.shortUrl(url));
 		return text;
 	}
 
