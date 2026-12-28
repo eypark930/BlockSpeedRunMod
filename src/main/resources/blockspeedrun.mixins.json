@@ -6,6 +6,7 @@
 		"AtumMixin",
 		"AtumOptionScreenMixin",
 		"ClientPlayNetworkHandlerMixin",
+		"ConfirmScreenMixin",
 		"ControllablePlayerEntityMixin",
 		"CreateWorldScreenMixin",
 		"GameRendererMixin",
