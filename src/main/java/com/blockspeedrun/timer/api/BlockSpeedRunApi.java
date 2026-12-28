@@ -84,9 +84,15 @@ public final class BlockSpeedRunApi {
 		return get("/api/v1/recent?limit=50&seed=" + enc(seedType), ApiModels.RecentRuns.class);
 	}
 
-	/** The page on the website where a run for this item is submitted. */
-	public static String submitUrl(String siteItemId, String seedType) {
-		return ModConfig.get().baseUrl() + "/submit?item=" + enc(siteItemId) + "&seed=" + enc(seedType);
+	/**
+	 * The page on the website where a run for this item is submitted, with the run filled in. It gets
+	 * both clocks because the site knows which one the rules ask for. {@code worldSeed} is null when
+	 * the player can't know it, on a server.
+	 */
+	public static String submitUrl(String siteItemId, String seedType, long igtMs, long rtaMs, String worldSeed) {
+		return ModConfig.get().baseUrl() + "/submit?item=" + enc(siteItemId) + "&seed=" + enc(seedType)
+				+ "&igt=" + igtMs + "&rta=" + rtaMs + "&version=" + enc(BlockSpeedRunClient.MINECRAFT_VERSION)
+				+ (worldSeed == null ? "" : "&world=" + enc(worldSeed));
 	}
 
 	public static void clearCache() {
