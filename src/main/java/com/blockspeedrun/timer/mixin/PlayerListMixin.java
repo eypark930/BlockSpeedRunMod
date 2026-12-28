@@ -30,13 +30,13 @@ public abstract class PlayerListMixin {
 		if (spot != null) player.moveTo(spot[0], spot[1], spot[2], 0.0F, 0.0F);
 	}
 
-	/** A choice outside the spawn radius is reported once the player can read it. */
+	/** A choice the game wouldn't make itself is reported once the player can read it. */
 	@Inject(method = "placeNewPlayer", at = @At("RETURN"))
 	private void blockspeedrun$reportCustomSpawn(Connection connection, ServerPlayer player, CallbackInfo ci) {
 		CustomSpawn.Server server = (CustomSpawn.Server) getServer();
 		CustomSpawn spawn = server.blockspeedrun$customSpawn();
 		if (spawn == null) return;
 		server.blockspeedrun$clearCustomSpawn();
-		if (spawn.refused() != null) player.displayClientMessage(new TranslatableComponent("blockspeedrun.spawn.outside", spawn.refused()), false);
+		if (spawn.refusal() != null) player.displayClientMessage(new TranslatableComponent(spawn.refusal(), spawn.refused()), false);
 	}
 }
