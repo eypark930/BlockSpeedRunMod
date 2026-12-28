@@ -111,6 +111,12 @@ public final class BlockSpeedRunApi {
 				+ (worldSeed == null ? "" : "&world=" + enc(worldSeed));
 	}
 
+	/** A submit link without the details of the run, to show where it leads. Any other text stays as it is. */
+	public static String shortUrl(String url) {
+		String page = ModConfig.get().baseUrl() + "/submit?";
+		return url != null && url.startsWith(page) ? page + "..." : url;
+	}
+
 	public static void clearCache() {
 		CACHE.clear();
 	}
