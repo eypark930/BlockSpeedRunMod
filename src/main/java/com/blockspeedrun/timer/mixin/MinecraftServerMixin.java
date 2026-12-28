@@ -1,14 +1,11 @@
 package com.blockspeedrun.timer.mixin;
 
-import com.blockspeedrun.timer.BlockSpeedRunClient;
 import com.blockspeedrun.timer.CustomSpawn;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.storage.ServerLevelData;
-import net.minecraft.world.phys.shapes.VoxelShape;
 import net.minecraft.world.level.GameRules;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -46,15 +43,18 @@ public abstract class MinecraftServerMixin implements CustomSpawn.Server {
 		int z = spawn.z(data.getZSpawn());
 		int radius = Math.max(0, Math.min(level.getGameRules().getInt(GameRules.RULE_SPAWN_RADIUS), CustomSpawn.RADIUS));
 		if (!spawn.isInRadius(data.getXSpawn(), data.getZSpawn(), radius, radius)) return;
-		level.getChunk(x >> 4, z >> 4); // the height is only known once the chunk is there
-		int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
-		if (y <= level.getMinBuildHeight()) {
-			BlockSpeedRunClient.LOGGER.warn("There's nothing to stand on at {}, {}, so the player starts at the normal spawn", x, z);
-			return;
-		}
-		BlockPos pos = new BlockPos(x, y, z);
-		// Not every block is a full block high, and falling onto it would start the timer.
-		VoxelShape ground = level.getBlockState(pos.below()).getCollisionShape(level, pos.below());
-		spawn.setSpot(x + 0.5, ground.isEmpty() ? y : y - 1 + ground.max(Direction.Axis.Y), z + 0.5);
+		BlockPos pos = blockspeedrun$findGround(level, x, z);
+		if (pos == null) spawn.refuseGround(data.getXSpawn(), data.getZSpawn());
+		else spawn.setSpot(x + 0.5, pos.getY(), z + 0.5);
+	}
+
+	/**
+	 * Where the game itself would start a player in this column, or null if it never would. It only takes
+	 * a full block with no water over it, and needs room for the player.
+	 */
+	@Unique
+	private static BlockPos blockspeedrun$findGround(ServerLevel level, int x, int z) {
+		BlockPos pos = PlayerRespawnLogicInvoker.blockspeedrun$getRespawnPos(level, x, z);
+		return pos != null && level.noCollision(EntityType.PLAYER.getAABB(x + 0.5, pos.getY(), z + 0.5)) ? pos : null;
 	}
 }
